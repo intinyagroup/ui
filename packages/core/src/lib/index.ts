@@ -6,6 +6,7 @@
 export { Badge } from "./components/badge/index.js";
 export { Button } from "./components/button/index.js";
 export { Input } from "./components/input/index.js";
+export { FileInput } from "./components/file-input/index.js";
 export {
   InputMask,
   type InputMaskProps,
@@ -191,6 +192,7 @@ export {
   SelectSeparator,
 } from "./components/select/index.js";
 export { Checkbox } from "./components/checkbox/index.js";
+export { NativeCheckbox } from "./components/native-checkbox/index.js";
 export { RadioGroup, RadioGroupItem } from "./components/radio-group/index.js";
 export { Slider } from "./components/slider/index.js";
 export { Switch } from "./components/switch/index.js";

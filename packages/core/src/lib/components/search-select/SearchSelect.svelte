@@ -47,6 +47,7 @@
   let open = $state(false);
   let query = $state("");
   let highlightedIndex = $state(-1);
+  let toggleRef = $state<HTMLButtonElement | null>(null);
   let searchInputRef = $state<HTMLInputElement | null>(null);
   let containerRef = $state<HTMLDivElement | null>(null);
   let listRef = $state<HTMLDivElement | null>(null);
@@ -165,6 +166,7 @@
         e.preventDefault();
         open = false;
         query = "";
+        tick().then(() => toggleRef?.focus());
         break;
       }
       case "Tab": {
@@ -240,7 +242,7 @@
   <!-- Trigger / Search area -->
   <div
     class={cn(
-      "flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none",
+      "relative flex min-h-8 w-full flex-wrap items-center gap-1 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none",
       "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
       "disabled:pointer-events-none disabled:opacity-50",
       "bg-input/30 disabled:bg-input/80",
@@ -262,7 +264,8 @@
           <button
             type="button"
             tabindex={-1}
-            class="ml-0.5 rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive"
+            {disabled}
+            class="chip-remove ml-0.5 rounded-full p-0.5 hover:bg-destructive/10 hover:text-destructive"
             onclick={(e) => {
               e.stopPropagation();
               removeValue(option.value);
@@ -322,7 +325,11 @@
       {/if}
       <button
         type="button"
-        tabindex={-1}
+        bind:this={toggleRef}
+        tabindex={open ? -1 : 0}
+        {disabled}
+        aria-label={open ? "Close options" : placeholder}
+        class:full-trigger={!open}
         class="flex size-4 items-center justify-center rounded-sm hover:bg-muted"
         onclick={(e) => {
           e.stopPropagation();
@@ -398,3 +405,20 @@
     </div>
   {/if}
 </div>
+
+<style>
+  .full-trigger::before {
+    position: absolute;
+    inset: 0;
+    content: "";
+  }
+
+  .full-trigger:enabled::before {
+    cursor: pointer;
+  }
+
+  .chip-remove {
+    position: relative;
+    z-index: 1;
+  }
+</style>
