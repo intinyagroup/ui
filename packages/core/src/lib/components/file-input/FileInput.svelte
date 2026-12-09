@@ -7,7 +7,12 @@
     files?: FileList;
   };
 
-  let { ref = $bindable(null), files = $bindable(), class: className, ...props }: Props = $props();
+  let {
+    ref = $bindable(null),
+    files = $bindable(),
+    class: className,
+    ...props
+  }: Props = $props();
 </script>
 
 <Input

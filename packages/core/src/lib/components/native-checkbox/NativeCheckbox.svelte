@@ -19,7 +19,10 @@
   {...props}
   type="checkbox"
   data-slot="native-checkbox"
-  class={cn("size-4 shrink-0 cursor-pointer disabled:cursor-not-allowed", className)}
+  class={cn(
+    "size-4 shrink-0 cursor-pointer disabled:cursor-not-allowed",
+    className,
+  )}
   bind:this={ref}
   bind:checked
   bind:indeterminate
