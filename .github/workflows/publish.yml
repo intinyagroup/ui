@@ -19,6 +19,11 @@ on:
         description: 'Specific package to publish (leave "all" for all packages)'
         required: false
         default: "all"
+      trusted-publishing:
+        description: "Use npm trusted publishing instead of the repository token"
+        required: false
+        default: false
+        type: boolean
 jobs:
   publish:
     name: Publish all packages to npm
@@ -132,11 +137,15 @@ jobs:
       - name: Publish all packages in dependency order
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TRUSTED_PUBLISHING: ${{ inputs.trusted-publishing }}
         run: |
           set -euo pipefail
-          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > .npmrc
-          echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
-          npm whoami
+          if [ "$NPM_TRUSTED_PUBLISHING" = "true" ]; then
+            unset NODE_AUTH_TOKEN
+          else
+            echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
+            npm whoami
+          fi
           ORDER=(tokens diagram grid-core core md3 flat cli editor-core native rich-text motion \
                  motion-captions motion-effects motion-media motion-player motion-studio \
                  motion-three book-writer calendar charts collaboration kanban pdf-viewer \
