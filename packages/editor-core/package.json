@@ -1,5 +1,10 @@
 {
   "name": "@intinyagroup/editor-core",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intinyagroup/ui.git",
+    "directory": "packages/editor-core"
+  },
   "version": "0.1.2",
   "description": "Visual editor engine for Intinya UI - drag-drop, canvas, state management",
   "type": "module",

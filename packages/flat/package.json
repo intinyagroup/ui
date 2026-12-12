@@ -1,5 +1,10 @@
 {
   "name": "@intinyagroup/flat",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intinyagroup/ui.git",
+    "directory": "packages/flat"
+  },
   "version": "0.1.1-alpha.25",
   "description": "Flat color geometric components with clip-path shapes for Intinya UI",
   "type": "module",

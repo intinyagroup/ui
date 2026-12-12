@@ -1,5 +1,10 @@
 {
   "name": "@intinyagroup/diagram",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/intinyagroup/ui.git",
+    "directory": "packages/diagram"
+  },
   "version": "0.1.1",
   "description": "Reusable Svelte node-graph and workflow canvas primitives",
   "type": "module",
