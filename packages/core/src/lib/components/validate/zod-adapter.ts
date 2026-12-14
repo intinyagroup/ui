@@ -1,5 +1,12 @@
-import type { ZodType } from "zod";
 import type { ValidationRule } from "./validate.js";
+
+// Zod 3 and 4 expose the same safeParse contract, but their ZodType classes
+// are not assignable to each other. Keep the adapter independent of either.
+type ZodSchema<T = unknown> = {
+  safeParse(value: unknown):
+    | { success: true; data: T }
+    | { success: false; error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } };
+};
 
 /**
  * Zod adapter — converts a Zod schema into Intinya ValidationRule objects.
@@ -23,7 +30,7 @@ import type { ValidationRule } from "./validate.js";
  * ```
  */
 
-export function zodRules<T>(schema: ZodType<T>): ValidationRule[] {
+export function zodRules<T>(schema: ZodSchema<T>): ValidationRule[] {
   return [
     {
       validate: (value: unknown) => {
@@ -61,7 +68,7 @@ export function zodRules<T>(schema: ZodType<T>): ValidationRule[] {
  * ```
  */
 export function createZodValidator<T extends Record<string, unknown>>(
-  schema: ZodType<T>,
+  schema: ZodSchema<T>,
 ) {
   return {
     validate(values: T): {
@@ -84,7 +91,7 @@ export function createZodValidator<T extends Record<string, unknown>>(
 
     validateField<K extends keyof T>(field: K, value: T[K]): string | null {
       // Get the shape from ZodObject
-      const shape = (schema as unknown as { shape?: Record<string, ZodType> })
+      const shape = (schema as unknown as { shape?: Record<string, ZodSchema> })
         .shape;
       const fieldSchema = shape?.[field as string];
       if (!fieldSchema) return null;
