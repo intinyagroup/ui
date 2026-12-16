@@ -1,6 +1,10 @@
 # Intinya One · Handoff shared UI
 
-16 Desember 2026 · Repo `intinyagroup/ui` · Baseline `716e542` · Perubahan lokal, belum dipublikasikan.
+16 Desember 2026 · Repo `intinyagroup/ui` · Baseline `716e542` · Snapshot sebelum rilis.
+
+## Paket untuk Intinya One
+
+Versi yang disiapkan untuk rilis ini adalah `@intinyagroup/tokens@0.3.0`, `@intinyagroup/ui@0.2.12`, `@intinyagroup/grid-core@0.3.0`, `@intinyagroup/data-table@0.3.0` dan `@intinyagroup/rich-text@0.2.0`. Verifikasi ketersediaan di registry sebelum memasang. Bagian berikut mencatat kondisi saat audit awal dan versi lama di consumer.
 
 ## Untuk mulai di chat berikutnya
 
@@ -8,7 +12,7 @@
 
 **Keputusan utama.** Gunakan JSON Tiptap untuk membuka dan mengedit dokumen kembali. Sediakan HTML dan teks polos dari revisi yang sama. Gunakan `@intinyagroup/data-table` untuk grid TanStack Svelte, dan beri alias `SimpleTable` pada DataTable sederhana dari `@intinyagroup/ui` jika keduanya dipakai. Aktifkan tampilan Intinya One lewat token per aplikasi.
 
-**Batas perubahan.** Yang sudah dikerjakan ada di repo ini, termasuk tes, Storybook stories dan [changeset](../.changeset/shared-document-table.md). Belum ada perubahan API, database, migrasi data, upgrade dependensi aplikasi atau deploy. Temuan consumer berasal dari pembacaan source lokal. Status pekerjaan mengikuti Beads.
+**Batas perubahan.** Yang sudah dikerjakan ada di repo ini, termasuk tes, Storybook stories dan [catatan rilis rich-text](../packages/rich-text/CHANGELOG.md) dan [data-table](../packages/data-table/CHANGELOG.md). Belum ada perubahan API, database, migrasi data, upgrade dependensi aplikasi atau deploy. Temuan consumer berasal dari pembacaan source lokal. Status pekerjaan mengikuti Beads.
 
 ## 1. Arsitektur dan pembagian folder
 

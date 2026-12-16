@@ -1,5 +1,11 @@
 # @intinyagroup/grid-core
 
+## 0.3.0
+
+### Minor Changes
+
+- f6b854f: Register TanStack sort and filter functions. Share keyboard, pagination and clipboard helpers without requiring UI components.
+
 ## 0.2.1
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @intinyagroup/tokens
 
+## 0.3.0
+
+### Minor Changes
+
+- f6b854f: Add an opt-in Intinya One palette with data-ui-theme="one". Existing themes keep their defaults.
+
 ## 0.2.2
 
 ### Patch Changes

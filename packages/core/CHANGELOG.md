@@ -1,5 +1,19 @@
 # @intinyagroup/ui
 
+## 0.2.12
+
+### Patch Changes
+
+- 2e483bf: Add a styled native checkbox and file input that preserve form attributes, browser events, and element bindings.
+- 44e82bc: Keep dialog content opaque during entry, use the card surface token, and respect dynamic viewport height on mobile. Backdrop animation remains unchanged.
+
+  Avoid binding a text value to file inputs; file selection uses the files binding so browsers never receive an invalid programmatic filename.
+
+- 2e483bf: Open SearchSelect by clicking anywhere in its closed field or activating its keyboard trigger.
+- f9549ce: Support Zod 3 and Zod 4 schemas in the validation adapter without bundling Zod as a production dependency.
+- Updated dependencies [f6b854f]
+  - @intinyagroup/tokens@0.3.0
+
 ## 0.2.9
 
 ### Minor Changes

@@ -1,5 +1,21 @@
 # @intinyagroup/data-table
 
+## 0.3.0
+
+### Minor Changes
+
+- f6b854f: Add DataTableColumnDef and getRowId for stable TanStack row identity. Passing selectedIds now controls selection. Update it through onSelectionChange or omit it for internal state. Export Selected requires all selected rows in the filtered data.
+
+### Patch Changes
+
+- Updated dependencies [f6b854f]
+- Updated dependencies [2e483bf]
+- Updated dependencies [44e82bc]
+- Updated dependencies [2e483bf]
+- Updated dependencies [f9549ce]
+  - @intinyagroup/grid-core@0.3.0
+  - @intinyagroup/ui@0.2.12
+
 ## 0.2.1
 
 ### Patch Changes

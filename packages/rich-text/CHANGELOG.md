@@ -1,5 +1,19 @@
 # @intinyagroup/rich-text
 
+## 0.2.0
+
+### Minor Changes
+
+- f6b854f: Accept Tiptap JSON and HTML as initial content. Add onDocumentChange with JSON, HTML and plain text while keeping onUpdate(html). Improve selection formatting, accessible labels and image handling.
+
+### Patch Changes
+
+- Updated dependencies [2e483bf]
+- Updated dependencies [44e82bc]
+- Updated dependencies [2e483bf]
+- Updated dependencies [f9549ce]
+  - @intinyagroup/ui@0.2.12
+
 ## 0.1.2
 
 ### Patch Changes

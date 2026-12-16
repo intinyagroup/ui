@@ -5,7 +5,12 @@ import type { ValidationRule } from "./validate.js";
 type ZodSchema<T = unknown> = {
   safeParse(value: unknown):
     | { success: true; data: T }
-    | { success: false; error: { issues: readonly { path: readonly PropertyKey[]; message: string }[] } };
+    | {
+        success: false;
+        error: {
+          issues: readonly { path: readonly PropertyKey[]; message: string }[];
+        };
+      };
 };
 
 /**
