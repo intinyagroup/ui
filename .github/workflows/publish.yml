@@ -219,15 +219,19 @@ jobs:
         run: |
           set -euo pipefail
           test -s "$RUNNER_TEMP/npm-versions"
+          # A successful npm publish can precede registry visibility by several
+          # minutes. Share one deadline across the batch and never republish here.
+          deadline=$((SECONDS + 600))
           while read -r spec; do
-            for attempt in {1..6}; do
-              if [[ "$(npm view "$spec" version --prefer-online 2>/dev/null)" == "${spec##*@}" ]]; then
-                echo "- $spec" >> "$GITHUB_STEP_SUMMARY"
-                break
+            until [[ "$(npm view "$spec" version --prefer-online --fetch-retries=1 2>/dev/null)" == "${spec##*@}" ]]; do
+              if (( SECONDS >= deadline )); then
+                echo "::error::Registry has not confirmed $spec after 10 minutes"
+                exit 1
               fi
-              if [[ "$attempt" == 6 ]]; then echo "Missing $spec" >&2; exit 1; fi
-              sleep 10
+              echo "Waiting for $spec to appear in the registry"
+              sleep 15
             done
+            echo "- $spec" >> "$GITHUB_STEP_SUMMARY"
           done < "$RUNNER_TEMP/npm-versions"
 
       - name: Tag release
