@@ -1,5 +1,7 @@
 import {
   constructTable,
+  sortFns,
+  filterFns,
   tableFeatures,
   createCoreRowModel,
   createFilteredRowModel,
@@ -25,6 +27,7 @@ import {
   type ColumnDef,
   type Table,
   type Row,
+  type RowData,
   type PaginationState,
   type SortingState,
   type ColumnVisibilityState,
@@ -76,6 +79,8 @@ export type DataTableMeta<_TData> = {
 
 /** Feature + row-model registry shared by every grid in the workspace. */
 export const coreFeatures = tableFeatures({
+  sortFns,
+  filterFns,
   coreReactivityFeature: storeReactivityBindings(),
   columnFilteringFeature,
   rowSortingFeature,
@@ -117,7 +122,7 @@ export type DataTableColumnSizingInfo = {
  * and pass matching `on[State]Change` callbacks. Vanilla store reactivity is
  * used here because this factory is also consumed by non-table Svelte helpers.
  */
-export function createCoreTableModel<TData>(input: {
+export function createCoreTableModel<TData extends RowData>(input: {
   data: TData[];
   columns: ColumnDef<typeof coreFeatures, TData, unknown>[];
   state?: Partial<CoreTableState>;
@@ -136,7 +141,11 @@ export function createCoreTableModel<TData>(input: {
   meta?: Record<string, unknown>;
   enableResizing?: boolean;
   getSubRows?: (row: TData, index: number) => TData[] | undefined | null;
-  getRowId?: (row: TData, index: number, parent?: Row<TData>) => string;
+  getRowId?: (
+    row: TData,
+    index: number,
+    parent?: Row<typeof coreFeatures, TData>,
+  ) => string;
 }): Table<typeof coreFeatures, TData> {
   const state: CoreTableState = {
     sorting: input.state?.sorting ?? [],
@@ -184,20 +193,22 @@ export function createCoreTableModel<TData>(input: {
     enableMultiSort: true,
     enableSortingRemoval: true,
     enableColumnResizing: resizing,
-    getSubRows: input.getSubRows,
+    getSubRows: input.getSubRows
+      ? (row, index) => input.getSubRows?.(row, index) ?? undefined
+      : undefined,
     getRowId: input.getRowId,
     renderFallbackValue: null,
     meta: input.meta,
   });
 }
 
-export function getColumnSizing<TData>(
+export function getColumnSizing<TData extends RowData>(
   table: Table<typeof coreFeatures, TData>,
 ) {
   return table.store.state.columnSizing;
 }
 
-export function getColumnResizing<TData>(
+export function getColumnResizing<TData extends RowData>(
   table: Table<typeof coreFeatures, TData>,
 ) {
   return table.store.state.columnResizing;

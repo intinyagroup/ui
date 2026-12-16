@@ -8,7 +8,7 @@
     DropdownMenuItem,
     DropdownMenuLabel,
     DropdownMenuSeparator,
-  } from "@intinyagroup/ui";
+  } from "@intinyagroup/ui/components/dropdown-menu";
   const DropdownMenu = {
     Root: DropdownMenuRoot,
     Trigger: DropdownMenuTrigger,
@@ -66,43 +66,39 @@
 </script>
 
 <DropdownMenu.Root>
-  <DropdownMenu.Trigger>
-    {#snippet child({ props })}
-      <button
-        {...props}
-        class="flex items-center justify-center size-7 rounded-md text-[var(--ui-muted-foreground)] hover:bg-[var(--ui-secondary)] hover:text-[var(--ui-foreground)] transition-colors cursor-pointer"
-        aria-label={`Column menu for ${headerLabel}`}
-      >
-        <svg class="size-3.5" viewBox="0 0 16 16" fill="currentColor">
-          <circle cx="8" cy="3" r="1.5" />
-          <circle cx="8" cy="8" r="1.5" />
-          <circle cx="8" cy="13" r="1.5" />
-        </svg>
-      </button>
-    {/snippet}
+  <DropdownMenu.Trigger
+    type="button"
+    class="flex items-center justify-center size-7 rounded-md text-[var(--ui-muted-foreground)] hover:bg-[var(--ui-secondary)] hover:text-[var(--ui-foreground)] transition-colors cursor-pointer"
+    aria-label={`Column menu for ${headerLabel}`}
+  >
+    <svg class="size-3.5" viewBox="0 0 16 16" fill="currentColor">
+      <circle cx="8" cy="3" r="1.5" />
+      <circle cx="8" cy="8" r="1.5" />
+      <circle cx="8" cy="13" r="1.5" />
+    </svg>
   </DropdownMenu.Trigger>
 
-  <DropdownMenu.Content align="start" class="w-52">
+  <DropdownMenu.Content class="w-52">
     {#if canSort}
       <DropdownMenu.Label
         class="text-[0.65rem] uppercase tracking-wider text-[var(--ui-muted-foreground)]"
         >Sort</DropdownMenu.Label
       >
-      <DropdownMenu.Item onclick={() => onSort("asc")}>
+      <DropdownMenu.Item value="asc" onSelect={() => onSort("asc")}>
         <ArrowUp class="size-4 mr-2" />
         Sort ascending
         {#if currentSort === "asc"}
           <span class="ml-auto text-[var(--ui-primary)] text-xs">✓</span>
         {/if}
       </DropdownMenu.Item>
-      <DropdownMenu.Item onclick={() => onSort("desc")}>
+      <DropdownMenu.Item value="desc" onSelect={() => onSort("desc")}>
         <ArrowDown class="size-4 mr-2" />
         Sort descending
         {#if currentSort === "desc"}
           <span class="ml-auto text-[var(--ui-primary)] text-xs">✓</span>
         {/if}
       </DropdownMenu.Item>
-      <DropdownMenu.Item onclick={() => onSort(null)}>
+      <DropdownMenu.Item value="unsort" onSelect={() => onSort(null)}>
         <ArrowUpDown class="size-4 mr-2" />
         Clear sort
       </DropdownMenu.Item>
@@ -118,7 +114,8 @@
         >Pin</DropdownMenu.Label
       >
       <DropdownMenu.Item
-        onclick={() => onPin(isPinned === "start" ? null : "start")}
+        value="start"
+        onSelect={() => onPin(isPinned === "start" ? null : "start")}
       >
         <ArrowLeftFromLine class="size-4 mr-2" />
         Pin start
@@ -127,7 +124,8 @@
         {/if}
       </DropdownMenu.Item>
       <DropdownMenu.Item
-        onclick={() => onPin(isPinned === "end" ? null : "end")}
+        value="end"
+        onSelect={() => onPin(isPinned === "end" ? null : "end")}
       >
         <ArrowRightFromLine class="size-4 mr-2" />
         Pin end
@@ -135,26 +133,21 @@
           <span class="ml-auto text-[var(--ui-primary)] text-xs">✓</span>
         {/if}
       </DropdownMenu.Item>
-      <DropdownMenu.Item onclick={() => onPin(null)}>
+      <DropdownMenu.Item value="unpin" onSelect={() => onPin(null)}>
         <PinOff class="size-4 mr-2" />
         Unpin
       </DropdownMenu.Item>
     {/if}
 
-    {#if canPin}
-      <DropdownMenu.Separator />
+    {#if isFiltered}
+      <DropdownMenu.Item value="filter" onSelect={onFilter}>
+        <Filter class="size-4 mr-2" />
+        Clear filter
+      </DropdownMenu.Item>
     {/if}
 
-    <DropdownMenu.Item onclick={onFilter}>
-      <Filter class="size-4 mr-2" />
-      Filter
-      {#if isFiltered}
-        <span class="ml-auto text-[var(--ui-primary)] text-xs">✓</span>
-      {/if}
-    </DropdownMenu.Item>
-
     {#if canExpand}
-      <DropdownMenu.Item onclick={onExpand}>
+      <DropdownMenu.Item value="expand" onSelect={onExpand}>
         {#if isExpanded}
           <Shrink class="size-4 mr-2" />
           Collapse
@@ -168,7 +161,7 @@
     <DropdownMenu.Separator />
 
     {#if canHide}
-      <DropdownMenu.Item onclick={onHide}>
+      <DropdownMenu.Item value="hide" onSelect={onHide}>
         <EyeOff class="size-4 mr-2" />
         Hide column
       </DropdownMenu.Item>

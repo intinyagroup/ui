@@ -315,6 +315,9 @@ importers:
       svelte:
         specifier: ^5.55.2
         version: 5.56.8(@typescript-eslint/types@8.71.1)
+      svelte-check:
+        specifier: ^4.4.6
+        version: 4.7.4(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.71.1))(typescript@6.0.3)
       typescript:
         specifier: ^6.0.2
         version: 6.0.3
@@ -533,12 +536,6 @@ importers:
 
   packages/grid-core:
     dependencies:
-      '@intinyagroup/ui':
-        specifier: workspace:*
-        version: link:../core
-      '@tanstack/svelte-virtual':
-        specifier: ^3.13.35
-        version: 3.13.35(svelte@5.56.8(@typescript-eslint/types@8.71.1))
       '@tanstack/table-core':
         specifier: ^9.2.4
         version: 9.2.4
@@ -1043,9 +1040,6 @@ importers:
 
   packages/rich-text:
     dependencies:
-      '@intinyagroup/grid-core':
-        specifier: workspace:*
-        version: link:../grid-core
       '@intinyagroup/ui':
         specifier: workspace:*
         version: link:../core
@@ -1119,6 +1113,9 @@ importers:
       svelte:
         specifier: ^5.55.2
         version: 5.56.8(@typescript-eslint/types@8.71.1)
+      svelte-check:
+        specifier: ^4.4.6
+        version: 4.7.4(picomatch@4.0.7)(svelte@5.56.8(@typescript-eslint/types@8.71.1))(typescript@6.0.3)
       typescript:
         specifier: ^6.0.2
         version: 6.0.3

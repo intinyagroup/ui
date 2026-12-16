@@ -92,6 +92,34 @@
   --ui-info: oklch(0.6 0.2 250);
 }
 
+/* Intinya One. The host provides the font and application navigation. */
+[data-ui-theme="one"] {
+  --ui-font-sans:
+    "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, sans-serif;
+  --ui-background: #ffffff;
+  --ui-foreground: #182d4e;
+  --ui-card: #ffffff;
+  --ui-card-foreground: #182d4e;
+  --ui-popover: #ffffff;
+  --ui-popover-foreground: #182d4e;
+  --ui-primary: #205be5;
+  --ui-primary-foreground: #ffffff;
+  --ui-secondary: #f6f8fc;
+  --ui-secondary-foreground: #395178;
+  --ui-muted: #f6f8fc;
+  --ui-muted-foreground: #556b8a;
+  --ui-accent: #e5eeff;
+  --ui-accent-foreground: #174bbf;
+  --ui-border: #e0e7f4;
+  --ui-input: #d6e0f1;
+  --ui-ring: #205be5;
+  --ui-radius: 0.5rem;
+  --ui-success: #047b78;
+  --ui-info: #205be5;
+  --ui-warning: #965908;
+  --ui-destructive: #bb2842;
+}
+
 /* Warm theme (Calibrated Amber & Honey Terracotta warmth) */
 [data-ui-theme="warm"] {
   --ui-background: oklch(0.99 0.006 80);
@@ -155,6 +183,7 @@
 /* Shared semantic overlay tokens resolve against active theme colors. */
 :root,
 [data-ui-theme="neutral"],
+[data-ui-theme="one"],
 [data-ui-theme="warm"],
 [data-ui-theme="dark"],
 .dark {

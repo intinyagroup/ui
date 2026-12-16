@@ -1,4 +1,5 @@
 <script lang="ts" generics="TData extends RowData">
+  import { Filter } from "lucide-svelte";
   import { untrack } from "svelte";
   import type { Column, RowData } from "@tanstack/table-core";
   import { coreFeatures } from "@intinyagroup/grid-core";
@@ -6,24 +7,14 @@
     Popover as PopoverRoot,
     PopoverTrigger,
     PopoverContent,
-    DropdownMenu as DropdownMenuRoot,
-    DropdownMenuTrigger,
-    DropdownMenuContent,
-    DropdownMenuItem,
-    Input,
-    Button,
-    Checkbox,
-  } from "@intinyagroup/ui";
+  } from "@intinyagroup/ui/components/popover";
+  import { Button } from "@intinyagroup/ui/components/button";
+  import { Input } from "@intinyagroup/ui/components/input";
+  import { Checkbox } from "@intinyagroup/ui/components/checkbox";
   const Popover = {
     Root: PopoverRoot,
     Trigger: PopoverTrigger,
     Content: PopoverContent,
-  };
-  const DropdownMenu = {
-    Root: DropdownMenuRoot,
-    Trigger: DropdownMenuTrigger,
-    Content: DropdownMenuContent,
-    Item: DropdownMenuItem,
   };
 
   let {
@@ -72,22 +63,18 @@
 </script>
 
 <Popover.Root bind:open>
-  <Popover.Trigger>
-    {#snippet child({ props })}
-      <button
-        {...props}
-        class="flex items-center justify-center size-6 rounded-md transition-colors cursor-pointer
+  <Popover.Trigger
+    type="button"
+    class="flex items-center justify-center size-6 rounded-md transition-colors cursor-pointer
           {isFiltered
-          ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)]'
-          : 'text-[var(--ui-muted-foreground)] hover:bg-[var(--ui-secondary)] hover:text-[var(--ui-foreground)]'}"
-        aria-label={`Filter ${headerLabel}`}
-      >
-        <Filter class="size-3" />
-      </button>
-    {/snippet}
+      ? 'bg-[var(--ui-primary)]/10 text-[var(--ui-primary)]'
+      : 'text-[var(--ui-muted-foreground)] hover:bg-[var(--ui-secondary)] hover:text-[var(--ui-foreground)]'}"
+    aria-label={`Filter ${headerLabel}`}
+  >
+    <Filter class="size-3" />
   </Popover.Trigger>
 
-  <Popover.Content align="start" class="w-64 p-3">
+  <Popover.Content class="w-64 p-3">
     <div class="grid gap-3">
       <div class="flex items-center justify-between">
         <span class="text-sm font-medium text-[var(--ui-foreground)]"

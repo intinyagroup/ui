@@ -8,13 +8,17 @@ export interface TreeNodeData {
   [key: string]: unknown;
 }
 
-export type TreeNode<T extends TreeNodeData> = T & {
+// Accept typed application rows without requiring an arbitrary string index.
+type TreeKeys = Pick<TreeNodeData, "id" | "parentId">;
+
+export type TreeNode<T extends TreeKeys> = T & {
   children?: TreeNode<T>[];
   level: number;
   hasChildren: boolean;
 };
 
-export type FlatTreeRow<T extends TreeNodeData> = T & {
+export type FlatTreeRow<T extends TreeKeys> = T & {
+  children?: TreeNode<T>[];
   level: number;
   hasChildren: boolean;
   isExpanded: boolean;
@@ -24,7 +28,7 @@ export type FlatTreeRow<T extends TreeNodeData> = T & {
 /**
  * Transforms flat self-referencing items (with id and parentId) into a hierarchical tree.
  */
-export function flatToTree<T extends TreeNodeData>(
+export function flatToTree<T extends TreeKeys>(
   items: T[],
   options: {
     idKey?: keyof T;
@@ -83,7 +87,7 @@ export function flatToTree<T extends TreeNodeData>(
 /**
  * Flattens a hierarchical tree into a linear list of visible rows based on expanded state.
  */
-export function treeToFlat<T extends TreeNodeData>(
+export function treeToFlat<T extends TreeKeys>(
   nodes: TreeNode<T>[],
   expandedIds: Set<string> | Record<string, boolean> = new Set(),
   loadingIds: Set<string> = new Set(),
@@ -118,7 +122,7 @@ export function treeToFlat<T extends TreeNodeData>(
  * Recursively filters a tree.
  * Keeps a parent if any of its descendants matches the predicate.
  */
-export function filterTree<T extends TreeNodeData>(
+export function filterTree<T extends TreeKeys>(
   nodes: TreeNode<T>[],
   predicate: (node: T) => boolean,
   includeChildrenOnParentMatch = true,
@@ -155,7 +159,7 @@ export function filterTree<T extends TreeNodeData>(
 /**
  * Recursively sorts tree nodes within their siblings at every depth.
  */
-export function sortTree<T extends TreeNodeData>(
+export function sortTree<T extends TreeKeys>(
   nodes: TreeNode<T>[],
   compareFn: (a: T, b: T) => number,
 ): TreeNode<T>[] {
@@ -169,7 +173,7 @@ export function sortTree<T extends TreeNodeData>(
  * Computes cascading tree selection (checking parent checks all children,
  * parent becomes indeterminate if some children are checked).
  */
-export function cascadeSelect<T extends TreeNodeData>(
+export function cascadeSelect<T extends TreeKeys>(
   roots: TreeNode<T>[],
   currentSelected: Set<string>,
   targetId: string,

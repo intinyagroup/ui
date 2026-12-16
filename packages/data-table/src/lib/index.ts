@@ -75,3 +75,12 @@ export type {
   ExpandedState,
   GroupingState,
 } from "@tanstack/table-core";
+/** Svelte table columns with the package's TanStack v9 feature set. */
+export type DataTableColumnDef<
+  TData extends import("@tanstack/table-core").RowData,
+  TValue = unknown,
+> = import("@tanstack/table-core").ColumnDef<
+  typeof import("@intinyagroup/grid-core").coreFeatures,
+  TData,
+  TValue
+>;

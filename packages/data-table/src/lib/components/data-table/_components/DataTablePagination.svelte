@@ -6,7 +6,7 @@
     ChevronLeft,
     ChevronRight,
   } from "lucide-svelte";
-  import { Button } from "@intinyagroup/ui";
+  import { Button } from "@intinyagroup/ui/components/button";
   import {
     getPageCount,
     getVisibleRowRange,

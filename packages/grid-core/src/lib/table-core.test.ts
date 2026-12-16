@@ -119,3 +119,32 @@ describe("table-core", () => {
     });
   });
 });
+
+it("applies built-in sorting and text filters to the row model", () => {
+  const data = [
+    { id: 1, name: "Bima", age: 10 },
+    { id: 2, name: "Ari", age: 21 },
+    { id: 3, name: "Dewi", age: 14 },
+  ];
+  const table = createCoreTableModel({
+    data,
+    columns,
+    state: {
+      sorting: [{ id: "name", desc: false }],
+      columnFilters: [{ id: "name", value: "i" }],
+    },
+  });
+  expect(table.getRowModel().rows.map((r) => r.original.name)).toEqual([
+    "Ari",
+    "Bima",
+    "Dewi",
+  ]);
+  const filtered = createCoreTableModel({
+    data,
+    columns,
+    state: { globalFilter: "BIM" },
+  });
+  expect(filtered.getRowModel().rows.map((r) => r.original.name)).toEqual([
+    "Bima",
+  ]);
+});

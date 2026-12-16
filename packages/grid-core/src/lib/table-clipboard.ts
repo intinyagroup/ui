@@ -12,7 +12,9 @@ export function createClipboard<TData extends RowData>(
   const { table, onPaste } = options;
 
   function getSelectedCellData(): string[][] {
-    const selectedKeys = Object.keys(table.store.state.rowSelection);
+    const selectedKeys = Object.keys(table.store.state.rowSelection).filter(
+      (id) => table.store.state.rowSelection[id],
+    );
     if (!selectedKeys.length) return [];
 
     const rows = table

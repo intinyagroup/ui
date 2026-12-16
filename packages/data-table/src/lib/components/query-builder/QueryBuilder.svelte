@@ -16,7 +16,6 @@
     type FilterOperator,
     type FilterCondition,
   } from "@intinyagroup/grid-core";
-  import { Button, Input, Select } from "@intinyagroup/ui";
   import { Plus, Trash2, Code2, Copy, Check, Filter } from "lucide-svelte";
   import { untrack } from "svelte";
 
@@ -51,7 +50,7 @@
   });
 
   let rootGroup = $state<FilterGroup>(defaultRoot);
-  let showSqlPreview = $state(showSql);
+  let showSqlPreview = $state(untrack(() => showSql));
   let copied = $state(false);
 
   // Synchronize external value if passed and changed

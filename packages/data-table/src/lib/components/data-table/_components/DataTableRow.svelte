@@ -1,4 +1,6 @@
-<script lang="ts" generics="TData">
+<script lang="ts" generics="TData extends RowData">
+  import type { RowData } from "@tanstack/table-core";
+  import type { coreFeatures } from "@intinyagroup/grid-core";
   import type { Row } from "@tanstack/table-core";
   import type { Snippet } from "svelte";
   import type { DataTableMeta } from "@intinyagroup/grid-core";
@@ -8,6 +10,7 @@
 
   let {
     row,
+    rowClass,
     selectable,
     isSelected,
     onToggleSelect,
@@ -25,7 +28,8 @@
     pinnedOffset = 0,
     focusedCell = null,
   }: {
-    row: Row<TData>;
+    row: Row<typeof coreFeatures, TData>;
+    rowClass?: string;
     selectable: boolean;
     isSelected: boolean;
     onToggleSelect: (id: string) => void;
@@ -68,7 +72,8 @@
 </script>
 
 <tr
-  class="group border-t border-[var(--ui-border)]/70 transition-colors hover:bg-[var(--ui-secondary)]/45 {row.getIsGrouped()
+  class="{rowClass ??
+    ''} group border-t border-[var(--ui-border)]/70 transition-colors hover:bg-[var(--ui-secondary)]/45 {row.getIsGrouped()
     ? 'bg-[var(--ui-secondary)]/30 font-semibold cursor-pointer'
     : ''} {selectable ? 'cursor-pointer' : ''} {isSelected
     ? 'bg-[var(--ui-primary)]/5'
@@ -185,9 +190,9 @@
   <DataTableDetailRow
     {row}
     {detail}
-    colSpan={row.getVisibleCells().length +
-      (selectable ? 1 : 0) +
-      (canExpand ? 1 : 0)}
+    {selectable}
+    {expanded}
+    columnCount={row.getVisibleCells().length + 1}
   />
 {/if}
 

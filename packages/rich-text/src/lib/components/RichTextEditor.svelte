@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, onDestroy } from "svelte";
-  import { Editor, Mark, Node, mergeAttributes } from "@tiptap/core";
+  import { Editor } from "@tiptap/core";
   import StarterKit from "@tiptap/starter-kit";
   import CodeBlockLowlight from "@tiptap/extension-code-block-lowlight";
   import { common, createLowlight } from "lowlight";
@@ -8,7 +8,19 @@
   import Underline from "@tiptap/extension-underline";
   import TextAlign from "@tiptap/extension-text-align";
   import Link from "@tiptap/extension-link";
-  import Image from "@tiptap/extension-image";
+  import {
+    TextColor,
+    CustomImage,
+    CustomYoutube,
+    SubPage,
+    Callout,
+  } from "../editor/extensions.js";
+  import { compressImage, fileToDataUrl } from "../editor/images.js";
+  import {
+    readDocument,
+    type RichTextContent,
+    type RichTextDocument,
+  } from "../editor/document.js";
   import Highlight from "@tiptap/extension-highlight";
   import { Table } from "@tiptap/extension-table";
   import TableRow from "@tiptap/extension-table-row";
@@ -54,8 +66,10 @@
     Download,
     Unlink,
   } from "lucide-svelte";
-  import { Button, Input, Separator } from "@intinyagroup/ui";
-  import { cn } from "@intinyagroup/grid-core/utils";
+  import { Button } from "@intinyagroup/ui/components/button";
+  import { Input } from "@intinyagroup/ui/components/input";
+  import { Separator } from "@intinyagroup/ui/components/separator";
+  import { cn } from "@intinyagroup/ui/utils";
 
   const lowlight = createLowlight(common);
 
@@ -67,12 +81,19 @@
     height = 400,
     class: className,
     onUpdate,
+    onDocumentChange,
+    ariaLabel = "Rich text editor",
+    onImageError,
     onImageUpload,
     onOpenSubPage,
     onExportHtml,
     onExportMarkdown,
   }: {
-    content?: string;
+    /** Initial document. Key the component by document ID when switching records. */
+    content?: RichTextContent;
+    ariaLabel?: string;
+    onDocumentChange?: (document: RichTextDocument) => void;
+    onImageError?: (error: unknown) => void;
     placeholder?: string;
     editable?: boolean;
     /** Toolbar mode: 'classic' (fixed top toolbar), 'bubble' (Notion-style floating toolbar only), or 'none' */
@@ -91,44 +112,13 @@
 
   let editorEl: HTMLDivElement | null = null;
   let bubbleMenuEl: HTMLDivElement | null = null;
-  let editor: Editor | null = null;
+  let editor = $state.raw<Editor | null>(null);
   let isActive = $state<Record<string, boolean>>({});
   let uploadingCount = $state(0);
   let showFindReplace = $state(false);
   let findQuery = $state("");
   let replaceQuery = $state("");
   let findCount = $state(0);
-
-  const TextColor = Mark.create({
-    name: "textColor",
-    addAttributes() {
-      return { color: { default: null } };
-    },
-    parseHTML() {
-      return [
-        {
-          tag: "span[data-text-color]",
-          getAttrs: (element) => ({
-            color:
-              (element as HTMLElement).style.color ||
-              element.getAttribute("color") ||
-              null,
-          }),
-        },
-      ];
-    },
-    renderHTML({ HTMLAttributes }) {
-      const color = HTMLAttributes.color;
-      return [
-        "span",
-        mergeAttributes({
-          "data-text-color": "",
-          style: color ? `color: ${color}` : undefined,
-        }),
-        0,
-      ];
-    },
-  });
 
   // Slash commands state
   let showSlashMenu = $state(false);
@@ -238,114 +228,6 @@
   // Custom Extensions
   // ---------------------------------------------------------------------------
 
-  /** Image with href/alt/title attributes — renders as <a><img></a> when href set */
-  const CustomImage = Image.extend({
-    addAttributes() {
-      return {
-        ...this.parent?.(),
-        href: { default: null },
-        alt: { default: "" },
-        title: { default: "" },
-        target: { default: "_blank" },
-      };
-    },
-    renderHTML({ HTMLAttributes }) {
-      const { href, target, alt, title, ...rest } = HTMLAttributes;
-      const img = [
-        "img",
-        mergeAttributes(this.options.HTMLAttributes, rest, { alt, title }),
-      ];
-      if (href) {
-        return ["a", { href, target, class: "image-link" }, img];
-      }
-      return img;
-    },
-  });
-
-  /** YouTube iframe embed node */
-  const CustomYoutube = Node.create({
-    name: "youtube",
-    group: "block",
-    atom: true,
-    addAttributes() {
-      return { src: { default: null } };
-    },
-    parseHTML() {
-      return [
-        { tag: "iframe[src*='youtube.com']" },
-        { tag: "iframe[src*='youtu.be']" },
-      ];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return [
-        "div",
-        { class: "video-wrapper" },
-        [
-          "iframe",
-          mergeAttributes(HTMLAttributes, {
-            width: "100%",
-            height: "315",
-            allowfullscreen: "true",
-          }),
-        ],
-      ];
-    },
-  });
-
-  // ---------------------------------------------------------------------------
-  // Image Compression
-  // ---------------------------------------------------------------------------
-
-  async function compressImage(file: File): Promise<File> {
-    if (file.size < 100 * 1024) return file;
-
-    return new Promise((resolve) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const img = new Image();
-        img.onload = () => {
-          const canvas = document.createElement("canvas");
-          const ctx = canvas.getContext("2d");
-          if (!ctx) {
-            resolve(file);
-            return;
-          }
-
-          let { width, height } = img;
-          const maxDim = 2048;
-
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = (height / width) * maxDim;
-              width = maxDim;
-            } else {
-              width = (width / height) * maxDim;
-              height = maxDim;
-            }
-          }
-
-          canvas.width = width;
-          canvas.height = height;
-          ctx.drawImage(img, 0, 0, width, height);
-
-          canvas.toBlob(
-            (blob) => {
-              if (blob) {
-                resolve(new File([blob], file.name, { type: "image/jpeg" }));
-              } else {
-                resolve(file);
-              }
-            },
-            "image/jpeg",
-            0.85,
-          );
-        };
-        img.src = e.target?.result as string;
-      };
-      reader.readAsDataURL(file);
-    });
-  }
-
   // ---------------------------------------------------------------------------
   // Image Upload (paste / drop)
   // ---------------------------------------------------------------------------
@@ -362,7 +244,10 @@
         // Fallback: inline data URL (no server upload)
         src = await fileToDataUrl(file);
       }
-      editor.chain().focus().setImage({ src }).run();
+      if (editor?.isEditable && !editor.isDestroyed)
+        editor.chain().focus().setImage({ src }).run();
+    } catch (error) {
+      onImageError?.(error);
     } finally {
       uploadingCount--;
     }
@@ -377,73 +262,6 @@
   }
 
   /** SubPage block extension (Page-in-page card) */
-  const SubPage = Node.create({
-    name: "subpage",
-    group: "block",
-    atom: true,
-    addAttributes() {
-      return {
-        id: { default: () => `page-${Date.now()}` },
-        title: { default: "Untitled Sub-page" },
-        icon: { default: "📄" },
-      };
-    },
-    parseHTML() {
-      return [{ tag: 'div[data-type="subpage"]' }];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return [
-        "div",
-        mergeAttributes(HTMLAttributes, {
-          "data-type": "subpage",
-          class:
-            "subpage-block my-2 flex items-center gap-2.5 px-3 py-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-card)] hover:bg-[var(--ui-secondary)]/50 transition-colors cursor-pointer shadow-xs group",
-          "data-page-id": HTMLAttributes.id,
-          "data-page-title": HTMLAttributes.title,
-        }),
-        [
-          "span",
-          { class: "text-base shrink-0 select-none" },
-          HTMLAttributes.icon || "📄",
-        ],
-        [
-          "span",
-          {
-            class:
-              "text-sm font-semibold text-[var(--ui-foreground)] underline-offset-4 group-hover:underline truncate",
-          },
-          HTMLAttributes.title || "Untitled Sub-page",
-        ],
-      ];
-    },
-  });
-
-  /** Callout block extension with type icon & colored border */
-  const Callout = Node.create({
-    name: "callout",
-    group: "block",
-    content: "block+",
-    defining: true,
-    addAttributes() {
-      return {
-        type: { default: "info" }, // info | warning | tip
-      };
-    },
-    parseHTML() {
-      return [{ tag: 'div[data-type="callout"]' }];
-    },
-    renderHTML({ HTMLAttributes }) {
-      return [
-        "div",
-        mergeAttributes(HTMLAttributes, {
-          "data-type": "callout",
-          class: `callout-box callout-${HTMLAttributes.type || "info"} my-3 p-3.5 rounded-xl border flex gap-3`,
-        }),
-        0,
-      ];
-    },
-  });
-
   function addYoutube() {
     const url = window.prompt("Enter YouTube URL:");
     if (!url || !editor) return;
@@ -650,9 +468,7 @@
       .insertContent({
         type: "callout",
         attrs: { type },
-        content: [
-          { type: "paragraph", text: "Tulis catatan penting di sini..." },
-        ],
+        content: [{ type: "paragraph" }],
       })
       .run();
   }
@@ -731,7 +547,11 @@
     editor = new Editor({
       element: editorEl,
       extensions: [
-        StarterKit.configure({ codeBlock: false }),
+        StarterKit.configure({
+          codeBlock: false,
+          underline: false,
+          link: false,
+        }),
         CodeBlockLowlight.configure({ lowlight }),
         Placeholder.configure({ placeholder }),
         Underline,
@@ -754,7 +574,9 @@
           element: bubbleMenuEl!,
           pluginKey: "bubbleMenu",
           shouldShow: ({ editor: e }) =>
+            mode !== "none" &&
             e.isEditable &&
+            (e.isFocused || !!bubbleMenuEl?.contains(document.activeElement)) &&
             !e.isActive("table") &&
             e.view.state.selection.content().size > 0,
         }),
@@ -767,9 +589,14 @@
       content,
       editable,
       onUpdate: ({ editor: e }) => {
-        const html = e.getHTML();
         isActive = getActiveStates(e);
-        onUpdate?.(html);
+        if (onDocumentChange) {
+          const document = readDocument(e);
+          onDocumentChange(document);
+          onUpdate?.(document.html);
+        } else {
+          onUpdate?.(e.getHTML());
+        }
 
         // Detect slash command trigger
         const { state } = e;
@@ -782,12 +609,12 @@
         );
         const slashMatch = textBefore.match(/\/([a-zA-Z0-9]*)$/);
 
-        if (slashMatch) {
+        if (slashMatch && editable && mode !== "none") {
           slashSearch = slashMatch[1];
           slashIndex = 0;
           try {
             const coords = e.view.coordsAtPos(from);
-            const parentRect = editorEl?.getBoundingClientRect();
+            const parentRect = editorEl?.parentElement?.getBoundingClientRect();
             if (parentRect) {
               slashMenuPos = {
                 top: coords.bottom - parentRect.top + 8,
@@ -813,11 +640,15 @@
       },
       editorProps: {
         attributes: {
+          role: "textbox",
+          "aria-multiline": "true",
+          "aria-label": ariaLabel,
           class:
             "rich-text-content prose prose-sm max-w-none focus:outline-none",
         },
         handleDOMEvents: {
           paste: (_view, event) => {
+            if (!editable) return false;
             const items = event.clipboardData?.items;
             if (!items) return false;
             const imageFiles: File[] = [];
@@ -835,6 +666,7 @@
             return false;
           },
           drop: (_view, event) => {
+            if (!editable) return false;
             const files = event.dataTransfer?.files;
             if (!files?.length) return false;
             const imageFiles = Array.from(files).filter((f) =>
@@ -860,7 +692,7 @@
             return false;
           },
           keydown: (_view, event) => {
-            if (showSlashMenu) {
+            if (showSlashMenu && slashFilteredCommands.length) {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
                 slashIndex = (slashIndex + 1) % slashFilteredCommands.length;
@@ -892,6 +724,16 @@
     });
   });
 
+  $effect(() => {
+    if (!editor) return;
+    if (editor.isEditable !== editable) editor.setEditable(editable, false);
+    editor.view.dom.setAttribute("aria-label", ariaLabel);
+    if (!editable || mode === "none") {
+      showSlashMenu = false;
+      showFindReplace = false;
+    }
+  });
+
   onDestroy(() => {
     if (editor) editor.destroy();
   });
@@ -899,7 +741,7 @@
 
 <div
   class={cn(
-    "rich-text-editor group rounded-xl border border-[var(--ui-border)] bg-[var(--ui-card)] shadow-sm overflow-hidden transition-[border-color,box-shadow] focus-within:border-[var(--ui-ring)] focus-within:ring-2 focus-within:ring-[var(--ui-ring)]/15",
+    "rich-text-editor relative group rounded-xl border border-[var(--ui-border)] bg-[var(--ui-card)] shadow-sm overflow-hidden transition-[border-color,box-shadow] focus-within:border-[var(--ui-ring)] focus-within:ring-2 focus-within:ring-[var(--ui-ring)]/15",
     className,
   )}
 >
@@ -1398,15 +1240,19 @@
   <!-- BubbleMenu: floating toolbar on text selection (element bound for TipTap) -->
   <div
     bind:this={bubbleMenuEl}
-    class="flex items-center gap-1 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-card)]/90 px-1.5 py-1 shadow-xl backdrop-blur-md animate-in fade-in-50 zoom-in-95"
+    role="toolbar"
+    aria-label="Selection formatting"
+    class="rich-text-bubble flex items-center gap-1 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-card)]/90 px-1.5 py-1 shadow-xl backdrop-blur-md animate-in fade-in-50 zoom-in-95"
   >
-    {#if editor}
+    {#if editor && editable && mode !== "none"}
       <Button
+        aria-label="Bold"
+        aria-pressed={!!isActive.bold}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("bold")
+          isActive.bold
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1415,11 +1261,13 @@
         <Bold class="size-3.5" />
       </Button>
       <Button
+        aria-label="Italic"
+        aria-pressed={!!isActive.italic}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("italic")
+          isActive.italic
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1428,11 +1276,13 @@
         <Italic class="size-3.5" />
       </Button>
       <Button
+        aria-label="Underline"
+        aria-pressed={!!isActive.underline}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("underline")
+          isActive.underline
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1441,11 +1291,13 @@
         <UnderlineIcon class="size-3.5" />
       </Button>
       <Button
+        aria-label="Strike"
+        aria-pressed={!!isActive.strike}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("strike")
+          isActive.strike
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1454,11 +1306,13 @@
         <Strikethrough class="size-3.5" />
       </Button>
       <Button
+        aria-label="Highlight"
+        aria-pressed={!!isActive.highlight}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("highlight")
+          isActive.highlight
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1467,11 +1321,13 @@
         <Highlighter class="size-3.5" />
       </Button>
       <Button
+        aria-label="Link"
+        aria-pressed={!!isActive.link}
         variant="ghost"
         size="sm"
         class={cn(
           "size-7 p-0 rounded-md transition-colors",
-          editor.isActive("link")
+          isActive.link
             ? "bg-[var(--ui-primary)] text-[var(--ui-primary-foreground)] font-bold shadow-xs"
             : "text-[var(--ui-muted-foreground)] hover:text-[var(--ui-foreground)] hover:bg-[var(--ui-secondary)]",
         )}
@@ -1484,74 +1340,87 @@
 </div>
 
 <style>
-  :global(.tiptap) {
+  :global(.rich-text-editor .tiptap) {
     outline: none;
   }
-  :global(.tiptap p.is-editor-empty:first-child::before) {
+  :global(.rich-text-editor .tiptap p.is-editor-empty:first-child::before) {
     content: attr(data-placeholder);
     float: left;
     color: var(--ui-muted-foreground);
     pointer-events: none;
     height: 0;
   }
-  :global(.tiptap h1) {
+  :global(.rich-text-editor .tiptap h1) {
     font-size: 1.5rem;
     font-weight: 700;
     margin: 0.5rem 0;
   }
-  :global(.tiptap h2) {
+  :global(.rich-text-editor .tiptap h2) {
     font-size: 1.25rem;
     font-weight: 600;
     margin: 0.5rem 0;
   }
-  :global(.tiptap h3) {
+  :global(.rich-text-editor .tiptap h3) {
     font-size: 1.125rem;
     font-weight: 600;
     margin: 0.5rem 0;
   }
-  :global(.tiptap ul) {
+  :global(.rich-text-editor .tiptap ul) {
     list-style-type: disc;
     padding-left: 1.5rem;
   }
-  :global(.tiptap ol) {
+  :global(.rich-text-editor .tiptap ol) {
     list-style-type: decimal;
     padding-left: 1.5rem;
   }
-  :global(.tiptap blockquote) {
+  :global(.rich-text-editor .tiptap blockquote) {
     border-left: 3px solid var(--ui-primary);
     padding-left: 1rem;
     margin-left: 0;
     color: var(--ui-muted-foreground);
   }
   /* Task List / Checklists */
-  :global(.tiptap ul[data-type="taskList"]) {
+  :global(.rich-text-editor .tiptap ul[data-type="taskList"]) {
     list-style: none;
     padding: 0;
   }
-  :global(.tiptap ul[data-type="taskList"] li) {
+  :global(.rich-text-editor .tiptap ul[data-type="taskList"] li) {
     display: flex;
     align-items: flex-start;
     gap: 0.5rem;
     margin: 0.25rem 0;
   }
-  :global(.tiptap ul[data-type="taskList"] li > label) {
+  :global(.rich-text-editor .tiptap ul[data-type="taskList"] li > label) {
     user-select: none;
     margin-top: 0.2rem;
   }
-  :global(.tiptap ul[data-type="taskList"] li > label input[type="checkbox"]) {
+  :global(
+    .rich-text-editor
+      .tiptap
+      ul[data-type="taskList"]
+      li
+      > label
+      input[type="checkbox"]
+  ) {
     cursor: pointer;
     accent-color: var(--ui-primary);
     width: 1rem;
     height: 1rem;
     border-radius: 0.25rem;
   }
-  :global(.tiptap ul[data-type="taskList"] li[data-checked="true"] > div) {
+  :global(
+    .rich-text-editor
+      .tiptap
+      ul[data-type="taskList"]
+      li[data-checked="true"]
+      > div
+  ) {
     text-decoration: line-through;
     color: var(--ui-muted-foreground);
   }
 
   /* Callout Boxes */
-  :global(.tiptap .callout-box) {
+  :global(.rich-text-editor .tiptap .callout-box) {
     background: var(--ui-secondary);
     border-radius: 0.75rem;
     padding: 0.875rem 1rem;
@@ -1560,81 +1429,81 @@
     display: flex;
     gap: 0.75rem;
   }
-  :global(.tiptap .callout-info) {
+  :global(.rich-text-editor .tiptap .callout-info) {
     background: color-mix(in oklch, var(--ui-info) 8%, transparent);
     border-color: color-mix(in oklch, var(--ui-info) 30%, transparent);
   }
-  :global(.tiptap .callout-warning) {
+  :global(.rich-text-editor .tiptap .callout-warning) {
     background: color-mix(in oklch, var(--ui-warning) 8%, transparent);
     border-color: color-mix(in oklch, var(--ui-warning) 30%, transparent);
   }
-  :global(.tiptap .callout-tip) {
+  :global(.rich-text-editor .tiptap .callout-tip) {
     background: color-mix(in oklch, var(--ui-success) 8%, transparent);
     border-color: color-mix(in oklch, var(--ui-success) 30%, transparent);
   }
-  :global(.tiptap pre) {
+  :global(.rich-text-editor .tiptap pre) {
     background: var(--ui-secondary);
     border-radius: 0.5rem;
     padding: 0.75rem 1rem;
     font-family: monospace;
     font-size: 0.875rem;
   }
-  :global(.tiptap code) {
+  :global(.rich-text-editor .tiptap code) {
     background: var(--ui-secondary);
     border-radius: 0.25rem;
     padding: 0.125rem 0.25rem;
     font-size: 0.875em;
   }
-  :global(.tiptap pre code) {
+  :global(.rich-text-editor .tiptap pre code) {
     background: none;
     padding: 0;
   }
-  :global(.tiptap img) {
+  :global(.rich-text-editor .tiptap img) {
     max-width: 100%;
     border-radius: 0.5rem;
   }
-  :global(.tiptap a.image-link) {
+  :global(.rich-text-editor .tiptap a.image-link) {
     display: block;
     text-align: center;
   }
-  :global(.tiptap a.image-link img) {
+  :global(.rich-text-editor .tiptap a.image-link img) {
     display: block;
     margin: 0 auto;
   }
-  :global(.tiptap hr) {
+  :global(.rich-text-editor .tiptap hr) {
     border: none;
     border-top: 1px solid var(--ui-border);
     margin: 1rem 0;
   }
-  :global(.tiptap table) {
+  :global(.rich-text-editor .tiptap table) {
     border-collapse: collapse;
     width: 100%;
     margin: 1em 0;
     overflow: hidden;
   }
-  :global(.tiptap th),
-  :global(.tiptap td) {
+  :global(.rich-text-editor .tiptap th),
+  :global(.rich-text-editor .tiptap td) {
     border: 1px solid var(--ui-border);
     padding: 0.5rem 0.75rem;
     text-align: left;
     position: relative;
     min-width: 80px;
   }
-  :global(.tiptap th) {
+  :global(.rich-text-editor .tiptap th) {
     background: var(--ui-secondary);
     font-weight: 600;
   }
-  :global(.tiptap td.selectedCell) {
+  :global(.rich-text-editor .tiptap td.selectedCell) {
     background: color-mix(in srgb, var(--ui-primary) 10%, transparent);
   }
-  :global(.tiptap .selectedCell::after) {
+  :global(.rich-text-editor .tiptap .selectedCell::after) {
     content: "";
     position: absolute;
     inset: 0;
     background: rgba(0, 0, 0, 0.05);
     pointer-events: none;
   }
-  :global(.tiptap .column-resize-handle) {
+  :global(.rich-text-editor .tiptap .column-resize-handle) {
     position: absolute;
     right: -2px;
     top: 0;
@@ -1645,7 +1514,7 @@
   }
 
   /* YouTube / Video embed */
-  :global(.tiptap .video-wrapper) {
+  :global(.rich-text-editor .tiptap .video-wrapper) {
     position: relative;
     padding-bottom: 56.25%;
     height: 0;
@@ -1654,7 +1523,7 @@
     border-radius: 0.75rem;
     background: var(--ui-secondary);
   }
-  :global(.tiptap .video-wrapper iframe) {
+  :global(.rich-text-editor .tiptap .video-wrapper iframe) {
     position: absolute;
     top: 0;
     left: 0;
@@ -1664,7 +1533,7 @@
   }
 
   /* Typography smart-quotes styling (cosmetic, TipTap handles conversion) */
-  :global(.tiptap mark) {
+  :global(.rich-text-editor .tiptap mark) {
     background-color: #fef08a;
     padding: 0.1em 0.2em;
     border-radius: 2px;
@@ -1672,14 +1541,31 @@
 
   /* Rich-text surface contract: survives host Tailwind scanning boundaries. */
   :global(.rich-text-editor) {
+    position: relative;
     --rich-text-content-width: 72ch;
     color: var(--ui-foreground);
   }
   :global(.rich-text-toolbar) {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--ui-border) transparent;
   }
+  :global(.rich-text-bubble) {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    max-inline-size: calc(100vw - 1rem);
+    overflow-x: auto;
+    background: var(--ui-card);
+    color: var(--ui-foreground);
+  }
   :global(.rich-text-toolbar > div) {
+    display: flex;
+    align-items: center;
     flex-shrink: 0;
   }
   :global(.rich-text-content) {
@@ -1714,33 +1600,33 @@
   :global(.rich-text-content .tiptap > :last-child) {
     margin-bottom: 0;
   }
-  :global(.tiptap p) {
+  :global(.rich-text-editor .tiptap p) {
     margin: 0.65rem 0;
   }
-  :global(.tiptap h1),
-  :global(.tiptap h2),
-  :global(.tiptap h3) {
+  :global(.rich-text-editor .tiptap h1),
+  :global(.rich-text-editor .tiptap h2),
+  :global(.rich-text-editor .tiptap h3) {
     color: var(--ui-foreground);
     letter-spacing: -0.025em;
     line-height: 1.25;
   }
-  :global(.tiptap h1) {
+  :global(.rich-text-editor .tiptap h1) {
     font-size: clamp(1.5rem, 3vw, 2rem);
     margin: 1.75rem 0 0.75rem;
   }
-  :global(.tiptap h2) {
+  :global(.rich-text-editor .tiptap h2) {
     font-size: clamp(1.25rem, 2.5vw, 1.5rem);
     margin: 1.5rem 0 0.65rem;
   }
-  :global(.tiptap h3) {
+  :global(.rich-text-editor .tiptap h3) {
     font-size: 1.125rem;
     margin: 1.25rem 0 0.5rem;
   }
-  :global(.tiptap strong) {
+  :global(.rich-text-editor .tiptap strong) {
     font-weight: 700;
     color: var(--ui-foreground);
   }
-  :global(.tiptap a:not(.image-link)) {
+  :global(.rich-text-editor .tiptap a:not(.image-link)) {
     color: var(--ui-primary);
     text-decoration: underline;
     text-decoration-color: color-mix(
@@ -1750,86 +1636,91 @@
     );
     text-underline-offset: 3px;
   }
-  :global(.tiptap a:not(.image-link):hover) {
+  :global(.rich-text-editor .tiptap a:not(.image-link):hover) {
     text-decoration-color: var(--ui-primary);
   }
-  :global(.tiptap ul),
-  :global(.tiptap ol) {
+  :global(.rich-text-editor .tiptap ul),
+  :global(.rich-text-editor .tiptap ol) {
     margin: 0.75rem 0;
   }
-  :global(.tiptap li + li) {
+  :global(.rich-text-editor .tiptap li + li) {
     margin-top: 0.25rem;
   }
-  :global(.tiptap blockquote) {
+  :global(.rich-text-editor .tiptap blockquote) {
     background: color-mix(in oklch, var(--ui-primary) 5%, transparent);
     border-left-width: 3px;
     border-radius: 0 0.5rem 0.5rem 0;
     padding: 0.75rem 1rem;
     margin: 1rem 0;
   }
-  :global(.tiptap pre) {
+  :global(.rich-text-editor .tiptap pre) {
     border: 1px solid var(--ui-border);
     background: var(--ui-secondary);
     color: var(--ui-foreground);
     box-shadow: inset 0 1px 0 color-mix(in oklch, white 5%, transparent);
     overflow-x: auto;
   }
-  :global(.tiptap code:not(pre code)) {
+  :global(.rich-text-editor .tiptap code:not(pre code)) {
     color: var(--ui-primary);
     border: 1px solid color-mix(in oklch, var(--ui-primary) 15%, transparent);
   }
-  :global(.tiptap table) {
+  :global(.rich-text-editor .tiptap table) {
     display: block;
     overflow-x: auto;
     border: 1px solid var(--ui-border);
     border-radius: 0.625rem;
     background: var(--ui-card);
   }
-  :global(.tiptap th),
-  :global(.tiptap td) {
+  :global(.rich-text-editor .tiptap th),
+  :global(.rich-text-editor .tiptap td) {
     min-width: 7rem;
     border-color: var(--ui-border);
     padding: 0.625rem 0.75rem;
   }
-  :global(.tiptap th) {
+  :global(.rich-text-editor .tiptap th) {
     color: var(--ui-foreground);
     background: var(--ui-secondary);
     font-size: 0.8125rem;
   }
-  :global(.tiptap td) {
+  :global(.rich-text-editor .tiptap td) {
     color: var(--ui-foreground);
   }
-  :global(.tiptap .selectedCell) {
+  :global(.rich-text-editor .tiptap .selectedCell) {
     background: color-mix(in oklch, var(--ui-primary) 12%, transparent);
   }
-  :global(.tiptap .selectedCell::after) {
+  :global(.rich-text-editor .tiptap .selectedCell::after) {
     background: color-mix(in oklch, var(--ui-primary) 10%, transparent);
   }
-  :global(.tiptap img) {
+  :global(.rich-text-editor .tiptap img) {
     border: 1px solid var(--ui-border);
     box-shadow: 0 8px 24px
       color-mix(in oklch, var(--ui-foreground) 10%, transparent);
     transition: box-shadow 150ms ease-out;
   }
-  :global(.tiptap img:hover) {
+  :global(.rich-text-editor .tiptap img:hover) {
     box-shadow: 0 12px 30px
       color-mix(in oklch, var(--ui-foreground) 16%, transparent);
   }
-  :global(.tiptap .callout-box) {
+  :global(.rich-text-editor .tiptap .callout-box) {
     box-shadow: 0 1px 2px
       color-mix(in oklch, var(--ui-foreground) 6%, transparent);
   }
-  :global(.tiptap hr) {
+  :global(.rich-text-editor .tiptap hr) {
     border-top-color: var(--ui-border);
     margin: 1.5rem 0;
   }
-  :global(.tiptap:focus-visible) {
+  :global(.rich-text-editor .tiptap:focus-visible) {
     outline: none;
   }
 
   @media (max-width: 640px) {
     :global(.rich-text-toolbar) {
       scrollbar-width: none;
+    }
+    :global(.rich-text-toolbar button),
+    :global(.rich-text-bubble button) {
+      min-inline-size: 2.5rem;
+      min-block-size: 2.5rem;
     }
     :global(.rich-text-toolbar::-webkit-scrollbar) {
       display: none;
@@ -1841,7 +1732,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     :global(.rich-text-editor),
-    :global(.tiptap img) {
+    :global(.rich-text-editor .tiptap img) {
       transition: none;
     }
   }

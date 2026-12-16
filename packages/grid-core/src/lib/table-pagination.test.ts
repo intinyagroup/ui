@@ -17,6 +17,10 @@ describe("table-pagination", () => {
       expect(normalizePageSize(0)).toBe(10);
       expect(normalizePageSize(-5, 20)).toBe(20);
       expect(normalizePageSize(NaN)).toBe(10);
+      expect(normalizePageSize(0.2, 20)).toBe(20);
+      expect(normalizePageSize(0.2, 0)).toBe(10);
+      expect(getPageCount(NaN, 10)).toBe(1);
+      expect(getPageCount(5, 0.5)).toBe(1);
     });
   });
 

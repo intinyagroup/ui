@@ -27,7 +27,7 @@ export function createKeyboardNavigation<TData extends RowData>(
     onDelete,
   } = options;
 
-  let focusedCell = $state<FocusedCell | null>(null);
+  let focusedCell: FocusedCell | null = null;
 
   function getVisibleRows() {
     return table.getRowModel().rows;
@@ -46,11 +46,10 @@ export function createKeyboardNavigation<TData extends RowData>(
     const columns = getVisibleColumns();
     if (!rows.length || !columns.length) return;
 
-    let currentRowIndex = focusedCell
-      ? rows.findIndex((r) => r.id === focusedCell.rowId)
-      : 0;
-    let currentColumnIndex = focusedCell
-      ? columns.findIndex((c) => c.id === focusedCell.columnId)
+    const cell = focusedCell;
+    let currentRowIndex = cell ? rows.findIndex((r) => r.id === cell.rowId) : 0;
+    let currentColumnIndex = cell
+      ? columns.findIndex((c) => c.id === cell.columnId)
       : 0;
 
     currentRowIndex = Math.max(
@@ -72,7 +71,13 @@ export function createKeyboardNavigation<TData extends RowData>(
 
   function handleKeydown(e: KeyboardEvent) {
     // Ignore if typing in an input
-    if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+    if (
+      (e.target as HTMLElement)?.closest?.(
+        "input,textarea,select,button,a,[contenteditable=true]",
+      )
+    )
+      return;
+    if (!getVisibleRows().length || !getVisibleColumns().length) return;
 
     const { key, ctrlKey, metaKey } = e;
     const isCtrl = ctrlKey || metaKey;

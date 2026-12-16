@@ -1,7 +1,5 @@
 <script lang="ts" generics="TData">
   import type { Snippet } from "svelte";
-  import type { Row } from "@tanstack/table-core";
-
   let {
     row,
     expanded,
@@ -9,7 +7,7 @@
     selectable,
     columnCount,
   }: {
-    row: Row<TData>;
+    row: { original: TData; index: number };
     expanded: boolean;
     detail?: Snippet<[{ row: TData; rowIndex: number }]>;
     selectable: boolean;

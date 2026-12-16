@@ -1,4 +1,8 @@
-<script lang="ts" generics="TData">
+<script lang="ts" generics="TData extends RowData">
+  import type { RowData } from "@tanstack/table-core";
+  import { createVirtualizer } from "@tanstack/svelte-virtual";
+  import { readable } from "svelte/store";
+  import { onDestroy } from "svelte";
   import {
     Search,
     ChevronDown,
@@ -14,7 +18,7 @@
     DropdownMenuTrigger,
     DropdownMenuContent,
     DropdownMenuItem,
-  } from "@intinyagroup/ui";
+  } from "@intinyagroup/ui/components/dropdown-menu";
   const DropdownMenu = {
     Root: DropdownMenuRoot,
     Trigger: DropdownMenuTrigger,
@@ -34,7 +38,8 @@
   } from "@tanstack/table-core";
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
-  import { Button, Skeleton } from "@intinyagroup/ui";
+  import { Button } from "@intinyagroup/ui/components/button";
+  import { Skeleton } from "@intinyagroup/ui/components/skeleton";
   import { cn } from "@intinyagroup/grid-core/utils";
   import {
     createCoreTableModel,
@@ -75,6 +80,8 @@
     loading = false,
     selectable = false,
     selectedIds,
+    getRowId,
+    onSelectionChange,
     emptyAction,
     bulkActions,
     actions,
@@ -167,9 +174,14 @@
     loading?: boolean;
     selectable?: boolean;
     selectedIds?: string[];
+    /** Supply stable IDs when data can reorder or cross server pages. */
+    getRowId?: (row: TData, index: number) => string;
+    onSelectionChange?: (ids: string[]) => void;
+    actions?: Snippet;
+    expandable?: boolean;
+    editableColumns?: string[];
     emptyAction?: { label: string; href?: string; onclick?: () => void };
     bulkActions?: Snippet<[{ selectedIds: string[] }]>;
-    searchPlaceholder?: string;
     debounceMs?: number;
     exportable?: boolean;
     densityToggle?: boolean;
@@ -252,7 +264,16 @@
   );
   let showColumnsDropdown = $state(false);
   let columnSizing = $state<Record<string, number>>({});
-  let rowSelection = $state<RowSelectionState>({});
+  let localSelection = $state<RowSelectionState>({});
+  const rowSelection = $derived<RowSelectionState>(
+    selectedIds === undefined
+      ? localSelection
+      : Object.fromEntries(selectedIds.map((id) => [id, true])),
+  );
+  function setSelection(next: RowSelectionState) {
+    if (selectedIds === undefined) localSelection = next;
+    onSelectionChange?.(Object.keys(next).filter((id) => next[id]));
+  }
   let activeFilterColumnId = $state<string | null>(null);
   let scrollContainer = $state<HTMLElement | null>(null);
   let tableContainer = $state<HTMLElement | null>(null);
@@ -260,7 +281,7 @@
 
   // Responsive viewport detection
   $effect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !window.matchMedia) return;
     const mql = window.matchMedia("(max-width: 767px)");
     isMobileViewport = mql.matches;
     const handler = (e: MediaQueryListEvent) => {
@@ -309,18 +330,6 @@
     }
   });
 
-  // Virtualizer for large datasets
-  const virtualizer = $derived(
-    virtualized && scrollContainer
-      ? createVirtualizer({
-          count: rowModel.rows.length,
-          getScrollElement: () => scrollContainer,
-          estimateSize: () => (effectiveDensity === "compact" ? 40 : 56),
-          overscan: 10,
-        })
-      : null,
-  );
-
   // Sync external state
   $effect(() => {
     if (externalSorting) sorting = externalSorting;
@@ -361,10 +370,12 @@
     createCoreTableModel({
       data,
       columns,
+      getRowId,
       state: {
         sorting,
         pagination,
         globalFilter,
+        rowSelection,
         columnVisibility,
         columnPinning,
         columnOrder,
@@ -396,11 +407,7 @@
           (next) => (columnVisibility = next),
         ),
       onRowSelectionChange: (updater) =>
-        applyStateUpdater(
-          updater,
-          rowSelection,
-          (next) => (rowSelection = next),
-        ),
+        applyStateUpdater(updater, rowSelection, setSelection),
       onColumnPinningChange: (updater) =>
         applyStateUpdater(
           updater,
@@ -430,6 +437,19 @@
 
   const headerGroups = $derived(table.getHeaderGroups());
   const rowModel = $derived(table.getRowModel());
+  // Virtualizer for large datasets
+  const virtualStore = $derived(
+    virtualized && scrollContainer
+      ? createVirtualizer({
+          count: rowModel.rows.length,
+          getScrollElement: () => scrollContainer,
+          estimateSize: () => (effectiveDensity === "compact" ? 40 : 56),
+          overscan: 10,
+        })
+      : readable(null),
+  );
+
+  const virtualizer = $derived($virtualStore);
   const filteredRowCount = $derived(
     serverSide ? rowCount : table.getFilteredRowModel().rows.length,
   );
@@ -438,35 +458,19 @@
   );
   const selectedCount = $derived(Object.keys(rowSelection).length);
 
-  // Keyboard navigation
-  // Svelte 5: intentional initial-value capture — props used for conditional init
-  const keyboard = untrack(() =>
-    keyboardNav
-      ? createKeyboardNavigation({
-          table,
-          onCellSelect: (rowId, columnId) => {
-            // Focus cell for visual feedback
-          },
-          onCellEdit: (rowId, columnId) => {
-            // Trigger cell edit
-          },
-          onRowSelect: (rowId) => {
-            toggleRow(rowId);
-          },
-          onSelectAll: () => {
-            toggleSelectAll();
-          },
-          onDelete: (selectedRows) => {
-            // Could trigger bulk delete
-          },
-        })
-      : null,
-  );
-
-  // Clipboard
-  // Svelte 5: intentional initial-value capture — prop used for conditional init
-  const clip = untrack(() => (clipboard ? createClipboard({ table }) : null));
-
+  let focusedCell = $state<{ rowId: string; columnId: string } | null>(null);
+  function handleKeydown(event: KeyboardEvent) {
+    if (event.target !== event.currentTarget) return;
+    const keyboard = createKeyboardNavigation({
+      table,
+      onRowSelect: toggleRow,
+      onSelectAll: toggleSelectAll,
+    });
+    keyboard.setFocusedCell(focusedCell);
+    keyboard.handleKeydown(event);
+    focusedCell = keyboard.focusedCell;
+  }
+  const clip = $derived(clipboard ? createClipboard({ table }) : null);
   async function handleCopy() {
     if (clip) await clip.copySelectedRows();
   }
@@ -477,7 +481,7 @@
 
   const selectAllChecked = $derived(
     rowModel.rows.length > 0 &&
-      Object.keys(rowSelection).length === rowModel.rows.length,
+      rowModel.rows.every((row) => rowSelection[row.id] === true),
   );
 
   function toggleColumnVisibility(columnId: string, visible: boolean) {
@@ -485,25 +489,21 @@
   }
 
   function toggleSelectAll() {
-    if (selectAllChecked) {
-      rowSelection = {};
-    } else {
-      const all: RowSelectionState = {};
-      for (const row of rowModel.rows) all[row.id] = true;
-      rowSelection = all;
+    if (!selectable) return;
+    const next = { ...rowSelection };
+    for (const row of rowModel.rows) {
+      if (selectAllChecked) delete next[row.id];
+      else next[row.id] = true;
     }
+    setSelection(next);
   }
-
   function toggleRow(id: string) {
-    if (rowSelection[id]) {
-      const next = { ...rowSelection };
-      delete next[id];
-      rowSelection = next;
-    } else {
-      rowSelection = { ...rowSelection, [id]: true };
-    }
+    if (!selectable) return;
+    const next = { ...rowSelection };
+    if (next[id] === true) delete next[id];
+    else next[id] = true;
+    setSelection(next);
   }
-
   $effect(() => {
     if (pageSize !== lastPageSizeProp) {
       lastPageSizeProp = pageSize;
@@ -527,6 +527,7 @@
   });
 
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
+  onDestroy(() => clearTimeout(searchTimer));
 
   function setGlobalFilter(value: string) {
     globalFilter = value;
@@ -585,7 +586,9 @@
 
   function handleColumnReorder(fromId: string, toId: string) {
     const currentOrder =
-      columnOrder.length > 0 ? columnOrder : columns.map((_, i) => String(i));
+      columnOrder.length > 0
+        ? columnOrder
+        : table.getAllLeafColumns().map((col) => col.id);
     const fromIdx = currentOrder.indexOf(fromId);
     const toIdx = currentOrder.indexOf(toId);
     if (fromIdx === -1 || toIdx === -1) return;
@@ -600,20 +603,18 @@
     const col = table.getColumn(columnId);
     if (col) {
       col.setFilterValue(filterValue);
-      const nextFilters =
-        col.getFilterValue() !== undefined
-          ? [
-              ...columnFilters.filter((f) => f.id !== columnId),
-              { id: columnId, value: filterValue },
-            ]
-          : columnFilters.filter((f) => f.id !== columnId);
-      columnFilters = nextFilters;
       onColumnFilterChange?.({ columnId, filterValue });
     }
   }
 
+  function isExpanded(id: string) {
+    return expanded === true || !!expanded[id];
+  }
   function toggleExpand(rowId: string) {
-    const next = { ...expanded };
+    const next: Record<string, boolean> =
+      expanded === true
+        ? Object.fromEntries(rowModel.rows.map((r) => [r.id, true]))
+        : { ...expanded };
     if (next[rowId]) delete next[rowId];
     else next[rowId] = true;
     expanded = next;
@@ -635,8 +636,17 @@
     if (serverSide) onPaginationChange?.(next);
   }
 
-  function exportToCSV() {
-    const rows = table.getFilteredRowModel().rows;
+  const selectedRows = $derived(
+    exportable && selectedCount
+      ? table
+          .getFilteredRowModel()
+          .rows.filter((row) => rowSelection[row.id] === true)
+      : [],
+  );
+
+  function exportToCSV(selectedOnly = false) {
+    if (selectedOnly && selectedRows.length !== selectedCount) return;
+    const rows = selectedOnly ? selectedRows : table.getFilteredRowModel().rows;
     if (!rows.length) return;
     const activeHeaders = table
       .getAllLeafColumns()
@@ -644,7 +654,7 @@
         (col) => col.getIsVisible() && typeof col.columnDef.header === "string",
       );
     const headerRow = activeHeaders
-      .map((col) => `"${col.columnDef.header}"`)
+      .map((col) => `"${String(col.columnDef.header).replaceAll('"', '""')}"`)
       .join(",");
     const dataRows = rows.map((row) =>
       activeHeaders
@@ -673,6 +683,13 @@
     );
   }
 
+  function escapeCell(value: unknown) {
+    return String(value ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;");
+  }
+
   function exportToExcel() {
     const rows = table.getFilteredRowModel().rows;
     if (!rows.length) return;
@@ -684,7 +701,7 @@
     const headerCells = activeHeaders
       .map(
         (col) =>
-          `<th style="font-weight:bold;background:#f0f0f0;padding:6px 8px;border:1px solid #ccc;">${col.columnDef.header}</th>`,
+          `<th style="font-weight:bold;background:#f0f0f0;padding:6px 8px;border:1px solid #ccc;">${escapeCell(col.columnDef.header)}</th>`,
       )
       .join("");
     const dataRows = rows
@@ -692,7 +709,7 @@
         const cells = activeHeaders
           .map((col) => {
             const value = row.getValue(col.id);
-            return `<td style="padding:6px 8px;border:1px solid #ccc;">${value !== undefined && value !== null ? String(value) : ""}</td>`;
+            return `<td style="padding:6px 8px;border:1px solid #ccc;">${escapeCell(value)}</td>`;
           })
           .join("");
         return `<tr>${cells}</tr>`;
@@ -833,16 +850,17 @@
 
         {#if exportable}
           <DropdownMenu.Root>
-            <DropdownMenu.Trigger>
-              <Button variant="outline" size="sm">
-                <Download class="size-3.5 mr-1.5" /> Export
-              </Button>
+            <DropdownMenu.Trigger
+              type="button"
+              class="inline-flex h-8 items-center rounded-md border border-[var(--ui-border)] px-3 text-sm"
+            >
+              <Download class="size-3.5 mr-1.5" /> Export
             </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="end" class="w-40">
-              <DropdownMenu.Item onclick={exportToCSV}>
+            <DropdownMenu.Content class="w-40">
+              <DropdownMenu.Item value="csv" onSelect={() => exportToCSV()}>
                 <FileText class="size-4 mr-2" /> CSV
               </DropdownMenu.Item>
-              <DropdownMenu.Item onclick={exportToExcel}>
+              <DropdownMenu.Item value="xlsx" onSelect={exportToExcel}>
                 <FileSpreadsheet class="size-4 mr-2" /> Excel
               </DropdownMenu.Item>
             </DropdownMenu.Content>
@@ -916,7 +934,11 @@
             variant="outline"
             size="sm"
             class="gap-1.5 h-8 text-xs"
-            onclick={exportToCSV}
+            disabled={selectedRows.length !== selectedCount}
+            title={selectedRows.length !== selectedCount
+              ? "Load all selected rows and clear filters to export"
+              : undefined}
+            onclick={() => exportToCSV(true)}
           >
             <Download class="size-3" /> Export Selected
           </Button>
@@ -927,7 +949,7 @@
         <Button
           variant="ghost"
           size="sm"
-          onclick={() => (rowSelection = {})}
+          onclick={() => setSelection({})}
           class="text-xs h-8">Clear</Button
         >
       </div>
@@ -939,7 +961,7 @@
     <div class="border-b border-[var(--ui-border)] px-5 py-2 sm:px-6">
       <DataTableGroupBar
         columns={table.getAllLeafColumns()}
-        {groupingState}
+        grouping={groupingState}
         onGroupingChange={(g) => {
           groupingState = g;
         }}
@@ -995,11 +1017,11 @@
                   onclick={() => toggleExpand(row.id)}
                 >
                   <ChevronDown
-                    class="size-3.5 transition-transform {expanded[row.id]
+                    class="size-3.5 transition-transform {isExpanded(row.id)
                       ? 'rotate-180'
                       : ''}"
                   />
-                  <span>{expanded[row.id] ? "Less" : "Details"}</span>
+                  <span>{isExpanded(row.id) ? "Less" : "Details"}</span>
                 </Button>
               {/if}
             </div>
@@ -1032,7 +1054,7 @@
               {/each}
             </div>
 
-            {#if expandable && expanded[row.id] && detail}
+            {#if expandable && isExpanded(row.id) && detail}
               <div
                 class="mt-3 pt-3 border-t border-[var(--ui-border)]/70 bg-[var(--ui-secondary)]/20 p-3 rounded-lg"
               >
@@ -1049,7 +1071,7 @@
   <div
     class="max-w-full overflow-x-auto {mobileCardView ? 'hidden sm:block' : ''}"
     bind:this={tableContainer}
-    onkeydown={keyboard ? keyboard.handleKeydown : undefined}
+    onkeydown={keyboardNav ? handleKeydown : undefined}
     oncontextmenu={(e) => {
       if (!contextMenu) return;
       e.preventDefault();
@@ -1076,7 +1098,7 @@
             {headerGroups}
             {selectable}
             {selectAllChecked}
-            {effectiveDensity}
+            density={effectiveDensity}
             onToggleSelectAll={toggleSelectAll}
             onSort={handleSort}
             onPin={handlePin}
@@ -1218,7 +1240,7 @@
           {headerGroups}
           {selectable}
           {selectAllChecked}
-          {effectiveDensity}
+          density={effectiveDensity}
           onToggleSelectAll={toggleSelectAll}
           onSort={handleSort}
           onPin={handlePin}
@@ -1236,31 +1258,39 @@
               isSelected={!!rowSelection[row.id]}
               onToggleSelect={toggleRow}
               {cell}
-              {effectiveDensity}
-              expanded={!!expanded[row.id]}
+              density={effectiveDensity}
+              expanded={isExpanded(row.id)}
               onExpandToggle={toggleExpand}
               {detail}
               canExpand={expandable}
               {editableColumns}
+              rowClass={rowClass?.(row.original)}
+              onCellEdit={(rowId, columnId, value) =>
+                onCellEdit?.({ rowId, columnId, value })}
               columnCount={table.getAllLeafColumns().length}
               isPinned={true}
               pinnedOffset={idx * (effectiveDensity === "compact" ? 36 : 48)}
-              focusedCell={keyboard?.focusedCell}
+              {focusedCell}
             />
           {/each}
           {#each rowModel.rows.filter((r) => !pinnedRowIds.includes(r.id)) as row (row.id)}
             <DataTableRow
               {row}
+              {selectable}
+              isSelected={!!rowSelection[row.id]}
               onToggleSelect={toggleRow}
               {cell}
-              {effectiveDensity}
-              expanded={!!expanded[row.id]}
+              density={effectiveDensity}
+              expanded={isExpanded(row.id)}
               onExpandToggle={toggleExpand}
               {detail}
               canExpand={expandable}
               {editableColumns}
+              rowClass={rowClass?.(row.original)}
+              onCellEdit={(rowId, columnId, value) =>
+                onCellEdit?.({ rowId, columnId, value })}
               columnCount={table.getAllLeafColumns().length}
-              focusedCell={keyboard?.focusedCell}
+              {focusedCell}
             />
           {/each}
 
@@ -1391,7 +1421,7 @@
       <button
         type="button"
         onclick={() => {
-          rowSelection = {};
+          setSelection({});
           showContextMenu = false;
         }}
         class="flex w-full items-center px-2.5 py-1.5 rounded-sm hover:bg-[var(--ui-accent)] hover:text-[var(--ui-accent-foreground)] cursor-pointer text-[var(--ui-muted-foreground)]"
@@ -1409,11 +1439,8 @@
       {sorting}
       {columnFilters}
       {tableId}
-    >
-      {#if statusActions}
-        {@render statusActions()}
-      {/if}
-    </DataTableStatusBar>
+      actions={statusActions}
+    />
   {/if}
 
   <!-- Pagination -->

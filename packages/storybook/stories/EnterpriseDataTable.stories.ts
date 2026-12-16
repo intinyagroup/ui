@@ -63,10 +63,11 @@ const enterpriseColumns = [
 
 const meta = {
   title: "Data/DataTable (Enterprise AG-Grid Style)",
-  component: DataTable,
+  component: DataTable<Employee>,
   tags: ["autodocs"],
   args: {
     data: enterpriseData,
+    getRowId: (row) => String(row.id),
     columns: enterpriseColumns,
     title: "Enterprise Personnel Grid",
     description:
@@ -83,7 +84,7 @@ const meta = {
     clipboard: true,
     editableColumns: ["role", "salary", "status"],
   },
-} satisfies Meta<typeof DataTable>;
+} satisfies Meta<typeof DataTable<Employee>>;
 
 export default meta;
 type Story = StoryObj<typeof meta>;

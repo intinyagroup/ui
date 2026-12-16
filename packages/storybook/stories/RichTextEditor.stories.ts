@@ -43,3 +43,28 @@ export const ReadOnly: Story = {
     mode: "none",
   },
 };
+
+export const JsonDocument: Story = {
+  args: {
+    ariaLabel: "Installation notes",
+    content: {
+      type: "doc",
+      content: [
+        {
+          type: "heading",
+          attrs: { level: 2 },
+          content: [{ type: "text", text: "Studio setup" }],
+        },
+        {
+          type: "paragraph",
+          content: [
+            {
+              type: "text",
+              text: "Check the camera and lighting before opening.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+};

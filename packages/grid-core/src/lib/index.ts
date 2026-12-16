@@ -16,6 +16,7 @@ export {
 
 // Pagination
 export {
+  clampPageIndex,
   resolvePagination,
   getPageCount,
   getVisibleRowRange,
@@ -27,13 +28,15 @@ export {
 export {
   createKeyboardNavigation,
   type FocusedCell,
+  type KeyboardNavigationOptions,
 } from "./table-keyboard.js";
 
 // Clipboard
-export { createClipboard } from "./table-clipboard.js";
+export { createClipboard, type ClipboardOptions } from "./table-clipboard.js";
 
 // Persistence
 export {
+  type PersistedTableSettings,
   getTableSettings,
   saveTableSettings,
   clearTableSettings,

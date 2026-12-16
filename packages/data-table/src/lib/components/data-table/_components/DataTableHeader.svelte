@@ -1,4 +1,6 @@
-<script lang="ts" generics="TData">
+<script lang="ts" generics="TData extends RowData">
+  import type { RowData } from "@tanstack/table-core";
+  import type { coreFeatures } from "@intinyagroup/grid-core";
   import type {
     Header,
     HeaderGroup,
@@ -24,7 +26,7 @@
     floatingFilter = false,
     density = "spacious",
   }: {
-    headerGroups: HeaderGroup<TData>[];
+    headerGroups: HeaderGroup<typeof coreFeatures, TData>[];
     selectable: boolean;
     selectAllChecked: boolean;
     onToggleSelectAll: () => void;
@@ -131,21 +133,28 @@
             ? 'bg-[var(--ui-primary)]/10 ring-2 ring-inset ring-[var(--ui-primary)]'
             : ''}
             {density === 'compact' ? 'py-2' : 'py-3'}"
+          aria-sort={currentSort === "asc"
+            ? "ascending"
+            : currentSort === "desc"
+              ? "descending"
+              : undefined}
           onclick={(e) => {
-            if (canSort) {
-              const direction = e.shiftKey
-                ? currentSort === "asc"
-                  ? "desc"
-                  : currentSort === "desc"
-                    ? null
-                    : "asc"
-                : currentSort === "asc"
-                  ? "desc"
-                  : currentSort === "desc"
-                    ? null
-                    : "asc";
-              onSort(column.id, direction);
-            }
+            if (
+              !canSort ||
+              (e.target instanceof Element &&
+                e.target.closest(
+                  "button,input,a,select,textarea,[role=button],[data-resize]",
+                ))
+            )
+              return;
+            onSort(
+              column.id,
+              currentSort === "asc"
+                ? "desc"
+                : currentSort === "desc"
+                  ? null
+                  : "asc",
+            );
           }}
           draggable="true"
           ondragstart={(e) => handleDragStart(e, column.id)}
@@ -212,8 +221,9 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               class="absolute -right-1 top-0 h-full w-2.5 cursor-col-resize select-none touch-none flex items-center justify-center group/resize z-20"
-              onmousedown={column.getResizeHandler?.()}
-              ontouchstart={column.getResizeHandler?.()}
+              data-resize=""
+              onmousedown={header.getResizeHandler()}
+              ontouchstart={header.getResizeHandler()}
             >
               <div
                 class="h-4/5 w-0.5 rounded-full transition-colors group-hover/resize:bg-[var(--ui-primary)]/80 {column.getIsResizing?.()

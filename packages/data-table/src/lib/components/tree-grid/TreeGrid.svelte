@@ -4,6 +4,16 @@
   // `Record<string, unknown>` (interfaces have no implicit index signature).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type TreeGridRow = Record<string, any>;
+  type Normalized<T> = T & { id: string; parentId: string | null };
+  export interface TreeGridColumn<T> {
+    id: string;
+    header: string;
+    accessorKey?: keyof T;
+    width?: string | number;
+    cell?: (row: T) => string | number | unknown;
+    align?: "left" | "center" | "right";
+    treeColumn?: boolean;
+  }
 </script>
 
 <script lang="ts" generics="TData extends TreeGridRow">
@@ -28,16 +38,6 @@
   import type { Snippet } from "svelte";
   import { untrack } from "svelte";
   import { SvelteSet } from "svelte/reactivity";
-
-  export interface TreeGridColumn<T> {
-    id: string;
-    header: string;
-    accessorKey?: keyof T;
-    width?: string | number;
-    cell?: (row: T) => string | number | unknown;
-    align?: "left" | "center" | "right";
-    treeColumn?: boolean;
-  }
 
   let {
     data = [],
@@ -98,13 +98,16 @@
   let indeterminateSet = $state<Set<string>>(new Set<string>());
 
   // Convert incoming flat or hierarchical data to canonical TreeNode structure
-  const rawTree = $derived.by<TreeNode<TData>[]>(() => {
+  const rawTree = $derived.by<TreeNode<Normalized<TData>>[]>(() => {
     if (!data || data.length === 0) return [];
     // If first item has explicit children array, treat as pre-structured tree
     const isHierarchical =
       childrenKey in data[0] && Array.isArray(data[0][childrenKey]);
     if (isHierarchical) {
-      function normalize(nodes: TData[], level = 0): TreeNode<TData>[] {
+      function normalize(
+        nodes: TData[],
+        level = 0,
+      ): TreeNode<Normalized<TData>>[] {
         return nodes.map((n) => {
           const children = (n[childrenKey] as TData[] | undefined) ?? [];
           return {
@@ -120,11 +123,17 @@
       return normalize(data);
     }
     // Otherwise, treat as flat self-referencing list
-    return flatToTree(data, { idKey, parentKey });
+    return flatToTree(
+      data.map((n) => ({
+        ...n,
+        id: String(n[idKey]),
+        parentId: n[parentKey] == null ? null : String(n[parentKey]),
+      })),
+    );
   });
 
   // Filter tree when search query exists
-  const processedTree = $derived.by<TreeNode<TData>[]>(() => {
+  const processedTree = $derived.by<TreeNode<Normalized<TData>>[]>(() => {
     if (!searchQuery.trim()) return rawTree;
     const q = searchQuery.toLowerCase();
     return filterTree(rawTree, (node) => {
@@ -139,7 +148,10 @@
     treeToFlat(processedTree, expanded, loadingNodes),
   );
 
-  async function toggleExpand(node: FlatTreeRow<TData>, e: MouseEvent) {
+  async function toggleExpand(
+    node: FlatTreeRow<Normalized<TData>>,
+    e: MouseEvent,
+  ) {
     e.stopPropagation();
     const next = new SvelteSet(expanded);
     const nodeId = node.id;
@@ -190,7 +202,10 @@
     }
   }
 
-  function handleSelectToggle(node: FlatTreeRow<TData>, e: MouseEvent) {
+  function handleSelectToggle(
+    node: FlatTreeRow<Normalized<TData>>,
+    e: MouseEvent,
+  ) {
     e.stopPropagation();
     const isCurrentlyChecked = internalSelected.has(node.id);
     const targetState = !isCurrentlyChecked;
