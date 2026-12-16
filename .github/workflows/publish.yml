@@ -4,13 +4,13 @@ on:
   workflow_dispatch:
     inputs:
       release-type:
-        description: "Release type"
+        description: "Release type (oidc publishes an isolated prerelease to verify trust)"
         required: true
         default: "alpha"
         type: choice
-        options: [alpha, beta, stable, prepared]
+        options: [alpha, beta, stable, prepared, oidc]
       version:
-        description: "Version bump for stable (patch/minor/major); ignored for alpha/beta/prepared"
+        description: "Version bump for stable (patch/minor/major); ignored for prepared/oidc"
         required: true
         default: "patch"
         type: choice
@@ -19,14 +19,19 @@ on:
         description: 'Specific package to publish (leave "all" for all packages)'
         required: false
         default: "all"
-      trusted-publishing:
-        description: "Use npm trusted publishing instead of the repository token"
-        required: false
-        default: false
-        type: boolean
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
 jobs:
   publish:
-    name: Publish all packages to npm
+    name: Publish to npm via OIDC
+    if: github.ref == 'refs/heads/main'
+    env:
+      STAGE: ${{ inputs.release-type }}
+      BUMP: ${{ inputs.version }}
+      TARGET_PACKAGE: ${{ inputs.package || 'all' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -42,19 +47,23 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
-      - name: Validate prepared versions
-        if: ${{ github.event.inputs.release-type == 'prepared' }}
-        env:
-          TARGET_PACKAGE: ${{ github.event.inputs.package }}
+      - name: Validate release inputs and OIDC
         run: |
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_TOKEN"
+          npm --version
           node <<'NODE'
           const fs = require('fs');
           const target = process.env.TARGET_PACKAGE || 'all';
           const dir = target === 'ui' ? 'core' : target;
+          if (!['alpha', 'beta', 'stable', 'prepared', 'oidc'].includes(process.env.STAGE) ||
+              !['patch', 'minor', 'major'].includes(process.env.BUMP)) throw Error('Unknown release options');
+          if (target !== 'all' && (!/^[a-z0-9-]+$/.test(dir) ||
+              !fs.existsSync('packages/' + dir + '/package.json') ||
+              require('./packages/' + dir + '/package.json').private)) throw Error('Unknown public package');
           const files = target === 'all'
             ? fs.readdirSync('packages').map((d) => 'packages/' + d + '/package.json')
             : ['packages/' + dir + '/package.json'];
@@ -69,14 +78,14 @@ jobs:
           NODE
 
       - name: Bump versions
-        if: ${{ github.event.inputs.release-type != 'prepared' }}
+        if: inputs.release-type != 'prepared' && inputs.release-type != 'oidc'
         run: |
           node -e "
             const fs = require('fs');
-            const stage = '${{ github.event.inputs.release-type }}';
-            const bump = '${{ github.event.inputs.version }}';
+            const stage = process.env.STAGE;
+            const bump = process.env.BUMP;
           for (const d of fs.readdirSync('packages')) {
-            const targetPkg = '${{ github.event.inputs.package }}';
+            const targetPkg = process.env.TARGET_PACKAGE;
             const matched = targetPkg === 'all' || targetPkg === '' || targetPkg === d || (targetPkg === 'ui' && d === 'core');
             if (!matched) continue;
             const f = 'packages/' + d + '/package.json';
@@ -122,12 +131,12 @@ jobs:
           grep -h '"version"' packages/*/package.json | sort | uniq -c
 
       - name: Commit bumped versions
-        if: ${{ github.event.inputs.release-type != 'prepared' }}
+        if: inputs.release-type != 'prepared' && inputs.release-type != 'oidc'
         run: |
           git config user.name "intinya-bot"
           git config user.email "bot@intinya.dev"
           git add packages/*/package.json pnpm-lock.yaml
-          git commit -m "chore: bump to \$${{ github.event.inputs.release-type }} (pre-publish)" || echo "nothing to commit"
+          git commit -m "chore: bump to $STAGE (pre-publish)" || echo "nothing to commit"
           git push origin main
 
       - name: Build all packages
@@ -135,27 +144,36 @@ jobs:
 
       - name: Rewrite workspace:* deps to versions
         run: ./scripts/stage-publish.sh --rewrite-only
-      - name: Publish all packages in dependency order
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_TRUSTED_PUBLISHING: ${{ inputs.trusted-publishing }}
+      # Pin internal dependencies to their normal versions before changing the
+      # prerelease versions. A retry of the same run can skip completed packages.
+      - name: Prepare isolated OIDC prereleases
+        if: inputs.release-type == 'oidc'
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          for (const dir of fs.readdirSync('packages')) {
+            const file = 'packages/' + dir + '/package.json';
+            if (!fs.existsSync(file)) continue;
+            const pkg = JSON.parse(fs.readFileSync(file, 'utf8'));
+            if (pkg.private) continue;
+            pkg.version = pkg.version.split('-')[0] + '-oidc.' + process.env.GITHUB_RUN_ID;
+            fs.writeFileSync(file, JSON.stringify(pkg, null, 2) + '\n');
+          }
+          NODE
+
+      - name: Publish packages with provenance
         run: |
           set -euo pipefail
-          if [ "$NPM_TRUSTED_PUBLISHING" = "true" ]; then
-            unset NODE_AUTH_TOKEN
-          else
-            echo "//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}" > ~/.npmrc
-            npm whoami
-          fi
-          ORDER=(tokens diagram grid-core core md3 flat cli editor-core native rich-text motion \
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          export NPM_CONFIG_USERCONFIG=/dev/null
+          ORDER=(tokens grid-core core diagram md3 flat cli editor-core native rich-text motion \
                  motion-captions motion-effects motion-media motion-player motion-studio \
-                 motion-three book-writer calendar charts collaboration kanban pdf-viewer \
+                 motion-three pdf-viewer book-writer calendar charts collaboration kanban \
                  slides spreadsheet data-table image-editor react react-data-table notion-database file-manager)
-          STAGE='${{ github.event.inputs.release-type }}'
           TAG="$STAGE"
           [ "$STAGE" = "stable" ] && TAG="latest"
           [ "$STAGE" = "prepared" ] && TAG="latest"
-          TARGET_PKG='${{ github.event.inputs.package }}'
+          TARGET_PKG="$TARGET_PACKAGE"
           for pkg in "${ORDER[@]}"; do
             if [ "$TARGET_PKG" != "all" ] && [ "$TARGET_PKG" != "" ]; then
               if [ "$TARGET_PKG" != "$pkg" ] && ! [ "$TARGET_PKG" = "ui" -a "$pkg" = "core" ]; then
@@ -167,6 +185,7 @@ jobs:
                 cd "packages/$pkg"
                 pkg_name=$(node -p "require('./package.json').name")
                 pkg_ver=$(node -p "require('./package.json').version")
+                echo "$pkg_name@$pkg_ver" >> "$RUNNER_TEMP/npm-versions"
                 if npm view "$pkg_name@$pkg_ver" version >/dev/null 2>&1; then
                   echo "⏩ $pkg_name@$pkg_ver is already published, skipping."
                   exit 0
@@ -179,7 +198,7 @@ jobs:
                   pkg_tag="beta"
                 fi
                 for attempt in 1 2 3 4; do
-                  if npm publish --tag "$pkg_tag" --access public; then
+                  if npm publish --tag "$pkg_tag" --access public --provenance; then
                     published=true
                     break
                   fi
@@ -193,24 +212,29 @@ jobs:
                   exit 1
                 fi
               )
-              sleep 6
+              sleep 3
             fi
           done
       - name: Verify published versions
         run: |
-          STAGE='${{ github.event.inputs.release-type }}'
-          TAG="$STAGE"
-          [ "$STAGE" = "stable" ] && TAG="latest"
-          [ "$STAGE" = "prepared" ] && TAG="latest"
-          for pkg in tokens grid-core core md3 flat cli editor-core native rich-text motion data-table; do
-            v=$(npm view @intinyagroup/$pkg@$TAG version 2>/dev/null | tail -1)
-            echo "@intinyagroup/$pkg@$TAG: $v"
-          done
+          set -euo pipefail
+          test -s "$RUNNER_TEMP/npm-versions"
+          while read -r spec; do
+            for attempt in {1..6}; do
+              if [[ "$(npm view "$spec" version --prefer-online 2>/dev/null)" == "${spec##*@}" ]]; then
+                echo "- $spec" >> "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+              if [[ "$attempt" == 6 ]]; then echo "Missing $spec" >&2; exit 1; fi
+              sleep 10
+            done
+          done < "$RUNNER_TEMP/npm-versions"
 
       - name: Tag release
+        if: inputs.release-type != 'oidc'
         id: tag
         run: |
-          TARGET_PKG='${{ github.event.inputs.package }}'
+          TARGET_PKG="$TARGET_PACKAGE"
           RELEASE_PACKAGE="$TARGET_PKG"
           [ -z "$RELEASE_PACKAGE" ] && RELEASE_PACKAGE="all"
           PACKAGE_DIR="$RELEASE_PACKAGE"
@@ -230,6 +254,7 @@ jobs:
           git push origin "$RELEASE_TAG" --force || echo "Tag already pushed or remote updated"
 
       - name: Create GitHub Release
+        if: inputs.release-type != 'oidc'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
@@ -240,5 +265,5 @@ jobs:
 
       - name: Summarize
         run: |
-          echo "## Packages published (${{ github.event.inputs.release-type }})" >> $GITHUB_STEP_SUMMARY
+          echo "## Packages published ($STAGE)" >> $GITHUB_STEP_SUMMARY
           echo "Triggered by: ${{ github.actor }}" >> $GITHUB_STEP_SUMMARY
