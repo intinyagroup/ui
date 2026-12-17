@@ -6,4 +6,5 @@ export type {
   KanbanColumn,
   KanbanCard,
   KanbanLabel,
-} from "./components/KanbanBoard.svelte";
+} from "./types.js";
+export * from "./interactions.js";

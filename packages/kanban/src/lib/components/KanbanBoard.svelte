@@ -9,32 +9,10 @@
     AlertTriangle,
   } from "lucide-svelte";
   import { Button, Badge, Dialog } from "@intinyagroup/ui";
+  import LaneResize from "./LaneResize.svelte";
   import { cn } from "@intinyagroup/grid-core/utils";
 
-  export type KanbanLabel = {
-    text: string;
-    color: string;
-  };
-
-  export type KanbanColumn = {
-    id: string;
-    title: string;
-    color?: string;
-    wipLimit?: number;
-  };
-
-  export type KanbanCard = {
-    id: string;
-    columnId: string;
-    title: string;
-    description?: string;
-    tags?: string[];
-    labels?: KanbanLabel[];
-    priority?: "low" | "medium" | "high";
-    assignee?: string;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public card type; consumers legitimately attach arbitrary domain fields read by card snippets
-    [key: string]: any;
-  };
+  import type { KanbanCard, KanbanColumn } from "../types.js";
 
   let {
     columns = [],
@@ -46,6 +24,8 @@
     onCardUpdate,
     onWipExceeded,
     swimlaneBy,
+    resizable = false,
+    widths = $bindable({}),
     cardSnippet,
     class: className,
   }: {
@@ -63,6 +43,8 @@
     onCardUpdate?: (card: KanbanCard, changes: Partial<KanbanCard>) => void;
     onWipExceeded?: (column: KanbanColumn, count: number) => void;
     swimlaneBy?: string;
+    resizable?: boolean;
+    widths?: Record<string,number>;
     cardSnippet?: Snippet<[KanbanCard]>;
     class?: string;
   } = $props();
@@ -224,10 +206,16 @@
 
     <!-- svelte-ignore a11y_no_static_element_interactions -->
     <div
-      class="flex flex-col w-full md:w-72 shrink-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-secondary)]/30"
+      style:width={resizable&&widths[column.id]?widths[column.id]+"px":undefined}
+      class="relative flex flex-col w-full md:w-72 shrink-0 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-secondary)]/30"
       ondragover={(e) => handleDragOver(e, column.id, columnCards.length)}
       ondrop={(e) => handleDrop(e, column.id, columnCards.length)}
     >
+      {#if resizable}
+        <LaneResize label={"Resize "+column.title} width={widths[column.id]}
+          onresize={w=>widths={...widths,[column.id]:w}}
+          onreset={()=>{const next={...widths};delete next[column.id];widths=next}} />
+      {/if}
       <!-- Column header -->
       <div
         class="sticky top-0 z-10 flex items-center justify-between px-2 py-2 md:px-3 md:py-2.5 border-b border-[var(--ui-border)] bg-[var(--ui-secondary)]/95"

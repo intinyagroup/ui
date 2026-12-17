@@ -1,6 +1,6 @@
 {
   "name": "@intinyagroup/kanban",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Kanban board component with drag-and-drop",
   "type": "module",
   "exports": {
@@ -9,6 +9,12 @@
       "svelte": "./dist/index.js",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./interactions": {
+      "types": "./dist/interactions.d.ts",
+      "svelte": "./dist/interactions.js",
+      "import": "./dist/interactions.js",
+      "default": "./dist/interactions.js"
     }
   },
   "files": [
